@@ -1,3 +1,4 @@
+import { fasteners, driveThread, fullAngle } from './fasteners.js'
 import { Raycaster, Vector2, Quaternion, MathUtils } from 'three'
 import { V, group, cyl, box, steel, iron, rubber, copper, mat, batch } from './parts.js'
 
@@ -7,7 +8,6 @@ const clamp = MathUtils.clamp
 const amber = mat(0xff9f14, 0.42, 0.32, { emissive: 0x5d2300 })
 const loose = mat(0x54f7d2, 0.42, 0.32, { emissive: 0x075546 })
 const dark = mat(0x12171a, 0.22, 0.43)
-const turns = 4
 
 function driver(parent) {
   const o = group(parent)
@@ -86,24 +86,13 @@ export function handwork({
   batch(socket)
   for (const o of [driverMesh, bit, collar, socket]) o.visible = false
   const parts = new Map()
+  const hardware = fasteners({ world, R, scene, amber, dark, loose, fx })
+  let driveTime = 0
   function screws(part, positions) {
-    const set = positions.map(([x, y, z]) => {
-      const seat = group(part, x, y, z)
-      cyl(seat, dark, 0, 0, 0, 0.032, 0.011, 'z', 18)
-      const screw = group(seat)
-      cyl(screw, steel, 0, 0, -0.016, 0.011, 0.052, 'z')
-      const head = cyl(screw, amber, 0, 0, 0, 0.026, 0.023, 'z', 6)
-      cyl(screw, dark, 0, 0, 0.012, 0.014, 0.003, 'z', 6)
-      box(screw, steel, 0, 0, 0.014, 0.021, 0.004, 0.003)
-      return { seat, screw, head, depth: turns }
-    })
-    bolts.set(part, set)
-  }
-  function depth(b, value) {
-    b.depth = clamp(value, 0, turns)
-    b.screw.position.z = 0.015 + 0.009 * (turns - b.depth)
-    b.screw.rotation.z = -b.depth * Math.PI * 0.75
-    b.head.material = b.depth === 0 ? loose : amber
+    bolts.set(
+      part,
+      positions.map((p) => hardware.hole(part, p)),
+    )
   }
   for (const s of sites) {
     const rack = driver(scene)
@@ -138,7 +127,6 @@ export function handwork({
         [0.278, 0.22, 0.032],
       ])
   }
-  for (const list of bolts.values()) for (const b of list) depth(b, turns)
   function mount(object, index) {
     const [parent, offset] = hardpoints[index]
     parent.add(object)
@@ -151,7 +139,6 @@ export function handwork({
     load = parts.get(object)
     object.visible = true
     scene.attach(object)
-    for (const b of bolts.get(object)) depth(b, 0)
     // A six-axis lock joins the jaws to a dynamic workpiece. The jaw
     // proxy has no collider. The workpiece still collides with scenery.
     const p = contact(object),
@@ -237,13 +224,16 @@ export function handwork({
     if (ndc.z > 1 || ndc.z < -1) return
     items.push({ kind, o, label, b, tight, p, local, ndc })
   }
-  function fasteners(o, tight = false) {
-    for (const b of bolts.get(o)) {
-      if (tight ? b.depth === turns : b.depth === 0) continue
-      add('screw', b.screw, (tight ? 'Tighten' : 'Loosen') + '  ' + b.depth + '/' + turns, b, tight)
+  function sockets(o, tight = false) {
+    for (const h of bolts.get(o)) {
+      if (!h.bolt) {
+        if (tight) add('hole', h.seat, 'Empty bore', h, true)
+      } else if (!tight || h.angle < fullAngle) {
+        add('screw', h.bolt.object, tight ? 'Tighten' : 'Loosen', h, tight)
+      }
     }
   }
-  const free = (o) => bolts.get(o).every((b) => b.depth === 0)
+  const free = (o) => bolts.get(o).every((h) => !h.bolt)
   function brace() {
     const part = pending || load
     for (const { sign, piston } of rails) {
@@ -260,8 +250,13 @@ export function handwork({
     items = []
     socket.visible = false
     if (!enabled) return
+    if (!load && !hardware.held)
+      for (const bolt of hardware.free) {
+        if (bolt.object.position.distanceTo(root.position) < 1.42)
+          add('loose', bolt.object, 'Pick up screw', bolt)
+      }
     if (pending) {
-      fasteners(pending.object, true)
+      sockets(pending.object, true)
       return
     }
     if (load && selfPart(load)) {
@@ -274,7 +269,7 @@ export function handwork({
     }
     if (placed()) {
       add('pickup', placed().object, 'Pick up ' + placed().name)
-      return
+      if (site?.parts || site?.level !== 0) return
     }
     if (!site || site.point.distanceTo(root.position) > 1.12 || root.position.z < site.point.z - 0.18) return
     if (!tool) add('tool', racks.get(site), 'Take power driver')
@@ -282,12 +277,12 @@ export function handwork({
       for (const o of site.parts) {
         const part = parts.get(o)
         if (o.userData.removed || (part.index === 3 && site.level < 3)) continue
-        if (!free(o)) fasteners(o)
+        if (!free(o)) sockets(o)
         else add('part', o, 'Grip ' + part.name)
       }
     } else if (site.level === 0) {
       if (free(site.cover)) add('open', site.cover, 'Lift access panel')
-      else fasteners(site.cover)
+      else sockets(site.cover)
     } else if (site.level === 1 && load?.source.id === site.id) {
       socket.position.copy(site.point).add(V(0, 1.06, -0.67))
       socket.quaternion.identity()
@@ -295,7 +290,7 @@ export function handwork({
       add('socket', socket, 'Seat ' + load.name)
     } else if (site.level === 2) {
       if (site.cover.position.y > 1.4) add('close', site.cover, 'Lower access panel')
-      else fasteners(site.cover, true)
+      else sockets(site.cover, true)
     }
   }
   function cursor(e) {
@@ -314,7 +309,7 @@ export function handwork({
         ((item.ndc.x - mouse.x) * canvas.clientWidth) / 2,
         ((item.ndc.y - mouse.y) * canvas.clientHeight) / 2,
       )
-      if (item.kind === 'screw') {
+      if (['screw', 'hole', 'loose'].includes(item.kind)) {
         if (d < best && d < Math.max(17, canvas.clientHeight * 0.03)) {
           hit = item
           best = d
@@ -325,6 +320,7 @@ export function handwork({
   }
   function stop() {
     engaged = grabbing = null
+    driveTime = 0
     otherHand = false
     bot.handDrive = null
   }
@@ -336,46 +332,89 @@ export function handwork({
     canvas.style.cursor = ''
   }
   function turn(n) {
-    const item = engaged
-    if (!item || !tool || !touching(item)) return
-    const b = item.b
-    const old = b.depth
-    depth(b, b.depth + Math.sign(n))
-    if (b.depth === old) return
-    spin += Math.sign(n) * Math.PI * 0.75
-    fx.tone(n > 0 ? 360 : 470, n > 0 ? 140 : 230, 0.09)
-    if (item.tight ? b.depth === turns : b.depth === 0) {
-      engaged = null
-      fx.latch()
-      if (item.tight) {
-        const o = pending?.object || site.cover
-        if (bolts.get(o).every((v) => v.depth === turns)) {
-          if (pending) lock(pending)
-          else {
-            site.level = 3
-            commit(site, o, 'close')
-          }
+    if (!engaged || !tool || !n) return
+    const direction = Math.sign(n)
+    fx.tone(direction > 0 ? 370 : 490, direction > 0 ? 138 : 220, 0.12)
+    if (Math.sign(driveTime) !== direction) driveTime = 0
+    driveTime = clamp(driveTime + direction * 0.175 * Math.min(1, Math.abs(n) / 80), -0.7, 0.7)
+  }
+  function motor(dt) {
+    if (!engaged || !driveTime) return
+    const item = engaged,
+      h = item.b
+    if (!h.bolt || !touching(item)) {
+      driveTime = 0
+      h.omega = 0
+      return
+    }
+    const dir = Math.sign(driveTime)
+    const duration = Math.min(dt, Math.abs(driveTime))
+    driveTime -= dir * duration
+    const before = h.angle
+    const limit = driveThread(h, duration, dir)
+    spin += before - h.angle
+    hardware.sync(h)
+    if (!limit) {
+      if (!driveTime) h.omega = 0
+      return
+    }
+    engaged = null
+    driveTime = 0
+    if (limit < 0) {
+      const canCatch = otherHand && !load && !hardware.held
+      const palm = wrist(-side).localToWorld(V(0, -0.175, 0))
+      const gap = palm.distanceTo(contact(h.bolt.object))
+      const caught = hardware.eject(h, canCatch && gap <= 0.32)
+      say(caught ? 'Caught screw  /  Z to store' : 'Screw dropped  /  H look down · Q magnetic pulse', 1.8)
+    } else {
+      h.omega = 0
+      const o = pending?.object || site.cover
+      if (item.tight && bolts.get(o).every((v) => v.bolt && v.angle === fullAngle)) {
+        if (pending) lock(pending)
+        else {
+          site.level = 3
+          commit(site, o, 'close')
         }
       }
     }
+    fx.latch()
+    save()
+    targets()
+  }
+  function pocket() {
+    if (load) return say('Set the part down with F to free your hand')
+    if (engaged || grabbing) return
+    if (!hardware.held) {
+      const bore = items.find((a) => a.kind === 'hole')
+      if (bore && Math.abs(bore.local.x) > 0.08) side = -Math.sign(bore.local.x)
+    }
+    if (!hardware.pocket()) return say('Empty pocket  /  Pick up a screw first')
+    fx.latch()
     save()
     targets()
   }
   function gripAction(item) {
-    return ['socket', 'part', 'pickup', 'open', 'close'].includes(item?.kind)
+    return ['hole', 'loose', 'socket', 'part', 'pickup', 'open', 'close'].includes(item?.kind)
   }
   function touching(item) {
     const l = wrist(gripAction(item) ? -side : side)
     item.local = root.worldToLocal(contact(item.o))
+    if (item.kind === 'hole') return hardware.aligned(item.b)
     if (item.kind === 'socket' && load.object.position.distanceTo(contact(item.o)) > 0.32) return false
-    return l.position.distanceTo(item.local) < (item.kind === 'screw' ? 0.65 : 0.37)
+    return l.position.distanceTo(item.local) < (item.kind === 'screw' ? 0.79 : 0.37)
   }
   function use(item) {
     const { kind, o } = item
-    if (kind === 'tool') {
+    if (kind === 'loose') {
+      hardware.take(item.b)
+      say('Screw in hand  /  Z to store or click a bore')
+    } else if (kind === 'hole') {
+      if (!hardware.place(item.b)) return
+      say('First thread engaged  /  Hold left and scroll down')
+    } else if (kind === 'tool') {
       tool = true
       for (const rack of racks.values()) rack.visible = false
-      say('Driver in hand  /  Hold a screw and scroll up')
+      say('Hold Alt to catch  /  Hold left + scroll up to loosen')
     } else if (kind === 'part') {
       const part = parts.get(o)
       site.level++
@@ -402,7 +441,7 @@ export function handwork({
     if (engaged && Math.abs(e.clientX - lastX) > 12) {
       const delta = e.clientX - lastX
       lastX = e.clientX
-      turn(delta)
+      turn(delta * 5)
     }
   })
   canvas.addEventListener(
@@ -415,9 +454,14 @@ export function handwork({
       const item = pick()
       if (!item) return
       if (item.kind === 'screw' && !tool) return say('Pick up the orange driver first')
-      if (!load && Math.abs(item.local.x) > 0.12) side = Math.sign(item.local.x) * (gripAction(item) ? -1 : 1)
+      if (item.kind === 'hole' && !hardware.held)
+        return say(hardware.count ? 'Z to take a screw from your pocket' : 'Pick up a loose screw first')
+      if (gripAction(item) && item.kind !== 'hole' && hardware.held) return say('Z to store the screw first')
+      if (!load && !hardware.held && Math.abs(item.local.x) > 0.12)
+        side = Math.sign(item.local.x) * (gripAction(item) || (otherHand && item.kind === 'screw') ? -1 : 1)
       if (item.kind === 'screw') {
         engaged = item
+        driveTime = 0
         lastX = e.clientX
         canvas.setPointerCapture(e.pointerId)
       } else grabbing = { item, remaining: 0.65 }
@@ -430,7 +474,7 @@ export function handwork({
       if (!enabled) return
       e.preventDefault()
       e.stopImmediatePropagation()
-      if (engaged) turn(e.deltaY)
+      if (engaged) turn(e.deltaY * (e.deltaMode === 0 ? 1 : 40))
       else reach = clamp(reach - Math.sign(e.deltaY) * 0.05, 0.3, 1.04)
     },
     { capture: true, passive: false },
@@ -445,7 +489,12 @@ export function handwork({
     if (e.code === 'AltLeft') otherHand = false
   })
   window.addEventListener('pointerup', (e) => {
-    if (e.button === 0) engaged = null
+    if (e.button === 0 && engaged) {
+      engaged.b.omega = 0
+      engaged = null
+      driveTime = 0
+      save()
+    }
   })
   window.addEventListener('pointercancel', stop)
   window.addEventListener('blur', stop)
@@ -453,13 +502,17 @@ export function handwork({
     if (!on && enabled) close()
     enabled = on
     site = s
-    if (!on && !load) {
+    if (!on && !load && !hardware.held) {
       bot.handDrive = null
       return null
     }
     if (on) targets()
     hover = on ? pick() : null
-    if (engaged && !items.some((a) => a.o === engaged.o)) engaged = null
+    if (engaged && !items.some((a) => a.o === engaged.o)) {
+      engaged.b.omega = 0
+      engaged = null
+      driveTime = 0
+    }
     if (grabbing && !items.some((a) => a.o === grabbing.item.o)) grabbing = null
     const active = engaged || grabbing?.item || (!otherHand && hover)
     const selected = gripAction(active) || (otherHand && !engaged && !grabbing) ? -side : side
@@ -474,11 +527,18 @@ export function handwork({
     const isDriver = tool && selected === side
     bot.handDrive = {
       side,
-      closed: !!load || gripAction(grabbing?.item),
+      closed: !!load || !!hardware.held || !!(engaged && otherHand) || gripAction(grabbing?.item),
       tool,
       grabbing: grabbing?.item.kind === 'tool',
     }
     const target = (i) => {
+      if (enabled && i === -side && otherHand && engaged && !load && !hardware.held) {
+        const p = aim.clone()
+        p.z -= 0.2
+        p.y -= 0.055
+        return p
+      }
+      if (i === -side && hardware.held && active?.kind !== 'hole') return V(i * 0.3, 1.255, 0.43)
       if (enabled && load && i === side && !active && !otherHand) return V(side * 0.51, 1.105, 0.32)
       if (!enabled || i !== selected)
         return i === -side && load ? V(i * 0.29, 1.21, 0.4) : V(i * 0.39, 1.19, 0.39)
@@ -493,6 +553,7 @@ export function handwork({
     return target
   }
   function after(dt) {
+    hardware.update(wrist(-side), dt, grabbing?.item.kind === 'hole' ? grabbing.item.b : null)
     brace()
     if (load) hold()
     if (!enabled) return
@@ -501,6 +562,10 @@ export function handwork({
     if (grabbing) {
       const { item } = grabbing
       grabbing.remaining -= dt
+      if (item.kind === 'loose') {
+        const delta = wrist(-side).getWorldPosition(V()).sub(contact(item.o))
+        if (delta.length() < 0.58) item.b.body.applyImpulse(delta.multiplyScalar(dt * 15.6), true)
+      }
       item.local = root.worldToLocal(contact(item.o))
       if (grabbing.remaining < 0.585 && touching(item)) {
         grabbing = null
@@ -511,6 +576,7 @@ export function handwork({
         say('Move closer to reach it')
       }
     }
+    motor(dt)
     const aim = engaged || (!otherHand && hover)
     const driverOn = tool
     driverMesh.visible = driverOn
@@ -552,16 +618,30 @@ export function handwork({
     if (pending) hint = 'Tighten the mounting screws'
     if (site && site.level === 1 && !site.parts && load) hint = 'Click the socket to seat ' + load.name
     if (placed()) hint = 'H look down  ·  Click to recover ' + placed().name
+    if (items.some((a) => a.kind === 'hole'))
+      hint = hardware.count ? 'Z take screw · Click empty bore' : 'Find loose screws  ·  Q pulse'
+    if (hardware.held) hint = 'Screw held  ·  Z store or click bore'
     if (aim) hint = aim.label
+    if (aim?.kind === 'hole')
+      hint = hardware.held ? 'Click to start thread' : hardware.count ? 'Z take screw' : 'Pick up a screw'
     if (!tool && aim?.kind === 'screw') hint = 'Pick up the orange driver first'
-    if (engaged) hint = touching(engaged) ? 'Thread ' + engaged.b.depth + ' / 4' : 'Move closer'
+    if (engaged)
+      hint = touching(engaged)
+        ? Math.round((100 * engaged.b.angle) / fullAngle) + '%  ·  ' + engaged.b.torque.toFixed(1) + ' N·m'
+        : 'Move closer'
+    if (aim?.kind === 'screw' && aim.tight && !engaged)
+      hint = 'Tighten  ·  ' + Math.round((100 * aim.b.angle) / fullAngle) + '%'
     const help =
       engaged || aim?.kind === 'screw'
         ? (engaged || aim).tight
-          ? 'Hold left + scroll down'
-          : 'Hold left + scroll up'
-        : 'RMB look   ·   Alt other hand   ·   E external'
-    hud.textContent = hint + '   /   ' + help
+          ? 'Left + wheel down'
+          : load
+            ? 'F set down to catch screws'
+            : otherHand
+              ? 'Catching  ·  Left + wheel up'
+              : 'Wheel up  ·  Hold Alt to catch'
+        : 'RMB look  ·  H down  ·  Z pocket'
+    hud.textContent = hint + '   /   ' + help + '   /   Screws ' + hardware.count
   }
   function restore(data) {
     if (!data) {
@@ -569,21 +649,33 @@ export function handwork({
         tool = true
         for (const rack of racks.values()) rack.visible = false
       }
-      for (const s of sites)
-        if (!s.parts && s.level > 0 && s.level < 3) for (const b of bolts.get(s.cover)) depth(b, 0)
+      const old = []
+      for (const [object, set] of bolts) {
+        const open = sites.some((s) => s.cover === object && s.level > 0 && s.level < 3)
+        for (const _ of set) old.push(open || object === load?.object || object === placed()?.object ? 0 : 4)
+      }
+      hardware.restore(null, old)
       return
     }
     tool = data.tool
     side = data.side || -1
     for (const rack of racks.values()) rack.visible = !tool
-    let i = 0
-    for (const list of bolts.values()) for (const b of list) depth(b, data.depths[i++] ?? turns)
+    hardware.restore(data.screws, data.depths)
     if (data.pending && load) seat(release())
     for (const id of data.closed || []) sites[6 + id].cover.position.y = 1.06
   }
   return {
     before,
     after,
+    pocket,
+    pulse: hardware.pulse,
+    dropScrew() {
+      hardware.drop()
+      save()
+    },
+    get screw() {
+      return !!hardware.held
+    },
     close,
     carry,
     release,
@@ -604,18 +696,19 @@ export function handwork({
     },
     get bend() {
       if (!grabbing) return 0
+      if (grabbing.item.kind === 'loose') return 1.69
       if (grabbing.item.kind === 'pickup') return 1.42
       return grabbing.item.local.y < 1.38 && grabbing.item.local.z > 0.74 ? 0.6 : 0
     },
     swap() {
-      if (!engaged && !grabbing && !load) side = -side
+      if (!engaged && !grabbing && !load && !hardware.held) side = -side
     },
     save() {
       return {
         tool,
         side,
         pending: !!pending,
-        depths: [...bolts.values()].flat().map((b) => b.depth),
+        screws: hardware.save(),
         closed: sites.filter((s) => !s.parts && s.level === 2 && s.cover.position.y < 1.4).map((s) => s.id),
       }
     },
@@ -624,11 +717,12 @@ export function handwork({
         tool,
         side,
         pending: pending?.name,
+        screws: hardware.status(),
         targets: items.map((a) => [
           a.kind,
           Math.round(((a.ndc.x + 1) * innerWidth) / 2),
           Math.round(((1 - a.ndc.y) * innerHeight) / 2),
-          a.b?.depth,
+          a.kind === 'screw' ? a.b.angle / fullAngle : undefined,
           a.label,
         ]),
       }

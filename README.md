@@ -12,10 +12,10 @@ Remnant is a single-player WebGL 2 simulation built with Three.js r188, Rapier a
 
 Walk to the front of **Wreck 12** with WASD. Press **E** for the robot's optical feed. Keep walking in this view, right-drag to look around and move the mouse to aim a hand. Get close enough to reach the hardware. Use **M** to mark another destination.
 
-1. Click the orange power driver next to the wreck. Aim at one gold screw, hold the left mouse button and roll the wheel up. You can also pull the mouse left while holding the screw. Each screw backs out separately and turns cyan when loose. The screws stay captive in the plate.
-2. Remove all the fasteners on a plate and click the plate to grip it. **F** discards armor or puts down a module. To fit armor, click the cyan mounting bracket on your chassis. Hold each protruding screw and scroll down or push right to tighten it. The plate only locks in after every fastener is tight.
+1. Click the orange power driver next to the wreck. Hold **Left Alt** to place your free hand below the screw. Hold left click on the screw and roll the wheel up until it comes out. You can also pull the mouse left. Press **Z** to pocket each caught screw. If you miss, press **H** to look down and click the loose screw. **Q** attracts nearby screws.
+2. Remove all the fasteners on a plate and click the plate to grip it. **F** discards armor or puts down a module. To fit armor, click the cyan mounting bracket on your chassis. Press **Z** to take one screw from your pocket. Click a cyan bore to align the tip and start the thread. Hold left click on that screw and scroll down or push right to tighten it. Repeat for each empty bore. The plate only locks in after every fastener is tight.
 3. Remove the guard and both shoulder plates in any order. Unscrew the power cell, grip it and fit it to your own chassis for 39% lower consumption.
-4. Walk through the gate to **Wreck 13**. Extract the alternator and carry it to the substation. Use **H** to look down and click a module you put down. At the substation, undo both access panel screws, click to open the cover, seat the alternator and tighten its screws. Click the cover to lower it and tighten both remaining screws. The restored station doubles charging speed.
+4. Walk through the gate to **Wreck 13**. Extract the alternator and carry it to the substation. Use **H** to look down and click a module you put down. At the substation, set down the alternator to free your other hand. Catch and store both panel screws. Click to open the cover, pick up the alternator again, then seat and secure it. Click the cover to lower it, insert both screws and tighten them. The restored station doubles charging speed.
 
 Completed work, individual screw positions, the driver, held parts and unfinished installations survive a reload. Spend credits at station parts shops. Crate delivery remains a separate job. Press **G** for automatic delivery or **F** to pick up and put down the crate yourself.
 
@@ -68,7 +68,9 @@ The hosted game saves in the current browser on this domain. On return it simula
 | Right drag | Look around in optical feed |
 | Left click / Tab | Grip or seat hardware / swap driver hands when free |
 | Hold left click + wheel up or down | Loosen or tighten the screw under the driver |
-| F | Pick up, carry manually and set down |
+| Left Alt while loosening | Catch a screw with the free hand if within reach |
+| Z in optical feed | Store a held screw or retrieve one |
+| F | Drop the held screw, set down a part or handle cargo |
 | G | Deliver the crate to the opposite marked pad |
 | R | Dock or end charging after engagement |
 | X | Navigate to the yard or back inside |

@@ -72,27 +72,60 @@ export async function clickPart(page, kind, label = '') {
   await page.mouse.up()
   return tick(page, 45)
 }
-export async function drive(page, tight = false, count = 4) {
+export async function drive(page, tight = false, count = 4, catching = !tight) {
   await aim(page, 'screw', tight ? 'Tighten' : 'Loosen')
+  if (catching) await page.keyboard.down('Alt')
   await page.mouse.down()
   await tick(page, 10)
   for (let n = 0; n < count; n++) {
     await page.mouse.wheel(0, tight ? 100 : -100)
-    await tick(page, 1)
+    await tick(page, 12)
   }
   await page.mouse.up()
+  if (catching) await page.keyboard.up('Alt')
   return tick(page, 6)
 }
+export async function insert(page) {
+  const before = await tick(page)
+  assert.ok(before.service.screws.pocket > 0, JSON.stringify(before))
+  await page.keyboard.press('z')
+  await tick(page, 8)
+  const after = await clickPart(page, 'hole')
+  assert.equal(after.service.screws.held, undefined, JSON.stringify(after))
+  assert.equal(after.service.screws.installed, before.service.screws.installed + 1)
+}
 export async function fasten(page, tight = false) {
-  const count = (s) =>
-    s.targets.filter((a) => a[0] === 'screw' && a[4].includes(tight ? 'Tighten' : 'Loosen')).length
   let s = (await tick(page)).service
-  while (count(s)) {
+  for (let i = 0; i < 14; i++) {
+    const screw = s.targets.find((a) => a[0] === 'screw' && a[4].includes(tight ? 'Tighten' : 'Loosen'))
+    if (!screw) {
+      if (tight && s.targets.some((t) => t[0] === 'hole')) {
+        await insert(page)
+        s = (await tick(page)).service
+        continue
+      }
+      return s
+    }
     const after = (await drive(page, tight)).service
-    assert.ok(count(after) < count(s), JSON.stringify({ s, after }))
-    s = after
+    if (!tight) {
+      assert.ok(after.screws.held != null, JSON.stringify(after))
+      await page.keyboard.press('z')
+    }
+    s = (await tick(page)).service
   }
-  return s
+  throw Error('Stalled fastener ' + JSON.stringify(s))
+}
+export async function openHousing(page) {
+  await eyes(page)
+  await page.keyboard.press('f')
+  await tick(page, 20)
+  await fasten(page)
+  await clickPart(page, 'open')
+  await page.keyboard.press('h')
+  await tick(page, 32)
+  assert.ok((await clickPart(page, 'pickup')).service.carrying)
+  await page.keyboard.press('h')
+  await tick(page, 32)
 }
 export async function fit(page) {
   const s = await clickPart(page, 'socket')
@@ -117,9 +150,7 @@ export async function strip(page) {
   return clickPart(page, 'part')
 }
 export async function repair(page) {
-  await eyes(page)
-  await fasten(page)
-  await clickPart(page, 'open')
+  await openHousing(page)
   await fit(page)
   await clickPart(page, 'close')
   await fasten(page, true)

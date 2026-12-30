@@ -1,4 +1,4 @@
-import { walk, tick, strip, eyes, clickPart, drive, fasten, fit } from './hands-test.mjs'
+import { insert, openHousing, walk, tick, strip, eyes, clickPart, drive, fasten, fit } from './hands-test.mjs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
@@ -104,11 +104,12 @@ try {
   await walk(p, -8.56, -13.95)
   await walk(p, -8.56, -11.39)
   await walk(p, -10.6, -11.39)
-  await eyes(p)
-  await fasten(p)
-  await clickPart(p, 'open')
+  await openHousing(p)
   await clickPart(p, 'socket')
-  await drive(p, true, 2)
+  await insert(p)
+  const half = await drive(p, true, 2)
+  const progress = half.service.targets.find((t) => t[0] === 'screw')[3]
+  assert.ok(progress > 0 && progress < 1)
   assert.equal((await tick(p)).service.pending, 'Alternator')
   await p.close({ runBeforeUnload: true })
   await delay(400)
@@ -116,7 +117,8 @@ try {
   assert.equal(await p.evaluate(() => state().sites[7]), 1)
   if (await p.locator('#journal').isVisible()) await p.keyboard.press('Escape')
   const partial = await eyes(p)
-  assert.equal(partial.targets[0][3], 2)
+  assert.equal(partial.targets.find((t) => t[0] === 'screw')[3], progress)
+  assert.deepEqual(partial.screws, half.service.screws)
   await fasten(p, true)
   await clickPart(p, 'close')
   await fasten(p, true)

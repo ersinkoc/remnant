@@ -42,8 +42,20 @@ export async function game(scene, bot, field, actual, controls) {
   world.createCollider(R.ColliderDesc.cuboid(19, 0.1, 34).setTranslation(0, -0.1, 0))
 
   for (const o of solids)
-    if (!o.cargo && !o.build)
-      world.createCollider(R.ColliderDesc.cuboid(o.w, o.h / 2, o.d).setTranslation(o.x, o.y + o.h / 2, o.z))
+    if (!o.cargo && !o.build) {
+      const wall = R.ColliderDesc.cuboid(o.w, o.h / 2, o.d).setTranslation(o.x, o.y + o.h / 2, o.z)
+      // The wreck's navigation box encloses the shoulders. Use a narrower
+      // casing for small hardware so an emerging screw doesn't start embedded.
+      if (sites.some((s) => s.parts && s.point.x === o.x && Math.abs(s.point.z - o.z - 1.18) < 0.001)) {
+        wall.setCollisionGroups(0x0001fffb)
+        world.createCollider(
+          R.ColliderDesc.cuboid(o.w, o.h / 2, 0.28)
+            .setTranslation(o.x, o.y + o.h / 2, o.z - 0.09)
+            .setCollisionGroups(0x00080004),
+        )
+      }
+      world.createCollider(wall)
+    }
   const debris = []
   function drop(object, side) {
     scene.attach(object)
@@ -113,7 +125,7 @@ export async function game(scene, bot, field, actual, controls) {
   const fleet = crew(scene, bot, solids, R, world, fx)
   const tether = fieldLine(scene, bot)
   function ropeTool() {
-    if (!unlocked() || holding || work.load || work.pending || mode || fleet.watching)
+    if (!unlocked() || holding || work.screw || work.load || work.pending || mode || fleet.watching)
       return say('Finish current action before rigging')
     tether.toggle(!tether.active)
   }
@@ -382,7 +394,7 @@ export async function game(scene, bot, field, actual, controls) {
       if (work.pending) {
         goal = null
         name = 'Secure ' + work.pending.name
-        detail = 'Aim at each screw. Hold left click and scroll down.'
+        detail = 'Use Z to take one screw. Click an empty bore, then hold left and scroll down.'
       } else if (placed) {
         goal = placed.object.position
         label = placed.name
@@ -624,6 +636,11 @@ export async function game(scene, bot, field, actual, controls) {
   function action(a) {
     if (rail.active || bot.fall) return
     if (a === 'work') return inspect()
+    if (work.screw) {
+      if (a === 'carry') work.dropScrew()
+      else say('Z to store the screw before another job')
+      return
+    }
     if (work.pending) return say('Finish tightening the mounting screws first')
     if (work.load) {
       if (a === 'carry') return setDown()
@@ -738,6 +755,11 @@ export async function game(scene, bot, field, actual, controls) {
   }
   document.addEventListener('keydown', (e) => {
     if (!unlocked() || e.repeat || bot.fall) return
+    if (work.active && e.code === 'KeyZ') {
+      e.preventDefault()
+      work.pocket()
+      return
+    }
     if (work.active && e.code === 'KeyH') {
       pitch = pitch > 1.3 ? 0.76 : 1.55
       return
@@ -805,6 +827,7 @@ export async function game(scene, bot, field, actual, controls) {
     if (e.code === 'KeyQ') {
       scanTime = 12
       incident.scan(pos, online(3), fx, say)
+      work.pulse(pos)
     }
     if (e.code === 'KeyL' && view !== 2) canvas.requestPointerLock?.()
     const task = { KeyP: 'rail', KeyE: 'work', KeyF: 'carry', KeyG: 'deliver', KeyR: 'charge', KeyX: 'walk' }[
@@ -1269,6 +1292,7 @@ export async function game(scene, bot, field, actual, controls) {
     pose(bot, t, phase, walk, bend, target, grip, dt)
     if (!down && bot.fall) {
       work.close()
+      if (work.screw) work.dropScrew()
       if (work.load) setDown()
       fx.impact(2)
     }
@@ -1332,7 +1356,7 @@ export async function game(scene, bot, field, actual, controls) {
       )
     const s = objective()
     $('#job').textContent = view === 2 ? 'External' : 'Eyes'
-    $('#load').textContent = holding || work.load ? 'Set down' : 'Lift'
+    $('#load').textContent = holding || work.load || work.screw ? 'Set down' : 'Lift'
     $('#exit').textContent = pos.z < -8 ? 'Hangar' : 'Outside'
     $('.place').textContent =
       pos.z > 7
