@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { Vector3 as V, Group } from 'three'
-import { slide, fieldLine, makeTargets } from './world-line.js'
+import { slide, fieldLine, makeTargets, dailyHaul } from './world-line.js'
 const wall = { x: -1.6, z: 0, w: 0.2, d: 4, h: 3 }
 const tree = { x: 2, z: 0, w: 0.2, h: 4, tree: true }
 const bot = { root: new Group() }
@@ -36,3 +36,15 @@ line.restore(saved)
 step()
 assert.equal(line.state().ends.length, 2)
 console.log('Two-ended attachment, saved anchors, sled inertia and obstacle contact passed')
+
+const courier = { bot, profile: { capacity: 3 }, cargo: new Group(), route: {} }
+const yard = new Group()
+dailyHaul(yard, courier, true, 0.016, [])
+const z = courier.trailer.p.z
+for (let n = 0; n < 100; n++) {
+  bot.root.position.z += 0.02
+  dailyHaul(yard, courier, true, 0.016, [])
+}
+assert.ok(courier.trailer.live && courier.trailer.p.z > z + 1)
+assert.ok(!courier.cargo.visible && courier.route.towDrag > 0)
+console.log('Courier sled followed a loaded worker')

@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Remnant • Autonomous robot cities in Three.js",
   "scripts": {
+    "test:pages":"npm run build && node pages-test.mjs",
     "test:rigging":"node turn-test.mjs && node rig-test.mjs && node rig-view-test.mjs",
     "test": "node test.mjs && node crew-test.mjs",
     "test:freight":"node trade-test.mjs && node freight-test.mjs",

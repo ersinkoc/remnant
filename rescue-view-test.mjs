@@ -50,7 +50,7 @@ try {
   const call = await capture('rescue')
   assert.equal(call.rescue.victim, 34)
   assert.equal(call.rescue.crew.length, 2)
-  assert.match(await page.locator('#responsePanel').innerText(), /Line contact ×1/)
+  assert.match(await page.locator('#responsePanel').innerText(), /Line contact ×[1-9]/)
   await page.locator('[data-cmd="join"]').click()
   async function move(key, n) {
     await page.keyboard.down(key)

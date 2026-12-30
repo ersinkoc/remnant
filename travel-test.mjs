@@ -8,7 +8,11 @@ net.start(7328, '22')
 net.advance(2100)
 const [line, next] = net.exchange.itinerary(1, 8)
 assert.ok(line)
-const server = await createServer({ configFile: false, server: { host: '127.0.0.1', port: 5198 } })
+const server = await createServer({
+  configFile: false,
+  cacheDir: 'node_modules/.vite-travel',
+  server: { hmr: false, host: '127.0.0.1', port: 5198 },
+})
 await server.listen()
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 try {

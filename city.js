@@ -911,16 +911,6 @@ export function cityView(home, world, fx, embedded = false) {
       bot.crate = loaded
         ? { center: cargo.position, half: 0.16, top: 0.16 + 0.1 * Math.min(2, profile.capacity - 1) }
         : null
-      pose(
-        bot,
-        t,
-        d * 5.2,
-        resting || water || air ? 0 : Math.min(0.93, route.speed / 1.5),
-        bend,
-        grip > 0 ? (i) => V(0.338 * i, cargo.position.y + 0.04, 0.49) : null,
-        grip,
-        dt,
-      )
       dailyHaul(
         scene,
         unit,
@@ -928,10 +918,18 @@ export function cityView(home, world, fx, embedded = false) {
         dt,
         obstacles,
       )
-      if (unit.trailer?.live) {
-        bot.crate = null
-        pose(bot, t, d * 5.2, Math.min(1, route.speed / 1.5), 0, null, 0, dt)
-      }
+      const towing = unit.trailer?.live
+      if (towing) bot.crate = null
+      pose(
+        bot,
+        t,
+        d * 5.2,
+        resting || water || air ? 0 : Math.min(0.93, route.speed / 1.5),
+        bend,
+        !towing && grip > 0 ? (i) => V(0.338 * i, cargo.position.y + 0.04, 0.49) : null,
+        towing ? 0 : grip,
+        dt,
+      )
       if (targetId === w.id && bot.contact) fx.foot(bot.contact, loaded)
     }
   }
@@ -1172,22 +1170,24 @@ export function cityView(home, world, fx, embedded = false) {
           phase,
           rate ? 0 : speed,
           assisting ? 0.56 : grabbed ? 0.45 : casualty.display?.braced ? 0.65 : 0,
-          grabbed
-            ? (i) =>
-                i === 1
-                  ? grabbed
-                      .clone()
-                      .sub(p)
-                      .applyQuaternion(visitor.root.quaternion.clone().invert())
-                      .add(V(0, 0.1, -0.12))
-                  : V(-0.4, 0.95, 0.28)
-            : assisting
-              ? (i) => V(0.24 * i, 0.91, 0.68)
-              : null,
-          assisting || grabbed ? 1 : 0,
+          rope?.held
+            ? (i) => V(0.37 * i, 1, 0.54)
+            : grabbed
+              ? (i) =>
+                  i === 1
+                    ? grabbed
+                        .clone()
+                        .sub(p)
+                        .applyQuaternion(visitor.root.quaternion.clone().invert())
+                        .add(V(0, 0.1, -0.12))
+                    : V(-0.4, 0.95, 0.28)
+              : assisting
+                ? (i) => V(0.24 * i, 0.91, 0.68)
+                : null,
+          rope?.held || assisting || grabbed ? 1 : 0,
           dt,
         )
-        if (rope?.held) pose(visitor, t, phase, speed, 0, (i) => V(0.37 * i, 1, 0.54), 1, dt)
+
         if (visitor.contact) fx.foot(visitor.contact, false)
         focus.copy(p)
         focus.y = 1.34 + p.y

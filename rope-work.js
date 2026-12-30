@@ -10,6 +10,8 @@ function between(o, a, b) {
   o.quaternion.setFromUnitVectors(up, d.normalize())
 }
 export function ropeWork(scene, bot) {
+  const district = scene,
+    visitor = bot
   const root = group(scene),
     cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.02, 16)
   const panel = document.getElementById('cordPanel')
@@ -235,6 +237,11 @@ export function ropeWork(scene, bot) {
     panel.dataset.hand = selected
   }
   return {
+    moveTo(home, player) {
+      scene = home || district
+      bot = player || visitor
+      scene.add(root)
+    },
     toggle,
     get cord() {
       return cord

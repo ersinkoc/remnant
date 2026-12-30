@@ -33,7 +33,7 @@ Press **Y** with your hands free in the hangar, yard or a city street. A ring ma
 | Z / X | Reel in / pay out |
 | F | Lock length for towing or let the line spool freely |
 | R / Y | Untie / stow |
-| G in a city | Inspect the loose line at your feet and manipulate it with both hands |
+| G with the rope equipped and untied | Inspect the loose line at your feet and manipulate it with both hands |
 
 Try pulling the T-06 crate in the service bay. Select it with Tab, press E, hold Z briefly and walk away. To winch a sled to a tree, fasten the sled, walk to a trunk, fasten the second end, then reel in. A safety release protects against excessive stretch. City couriers and home crews also use rope-drawn sleds for deliveries. Load forces affect motion in the active scene. Offscreen deliveries use the economic simulation.
 
@@ -214,7 +214,7 @@ A line starts straight between attachment points. Wind adds slack and buffets th
 
 ### Rope work
 
-Open a city with **N**, then press **G** on the ground. Unit 07 kneels and works the 1.44 m free section directly on the ground. Press **Y** to pick it up for towing. Work continues in the surrounding city. An emergency interrupts rope handling.
+Equip the rope with **Y**, then press **G** on the ground in the yard, hangar or a city. Unit 07 kneels and works the 1.44 m free section directly on the ground. Press **Y** to pick it up for towing. Work continues in the surrounding city. An emergency interrupts rope handling.
 
 - Drag with the left or right mouse button to grip a strand with that hand. Ending the drag parks the grip. Drag again to move it. Scroll to raise or lower the selected hand. **Tab** changes the selected hand.
 - Click again to release the corresponding grip. **Z** and **X** release left and right. **Space** releases both and stops the helper and air jets.

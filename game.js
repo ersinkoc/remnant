@@ -441,6 +441,14 @@ export async function game(scene, bot, field, actual, controls) {
       ropeTool()
       return
     }
+    if (tether.active && e.code === 'KeyG') {
+      if (tether.state().ends.length) return say('Untie with R before handling the loose end')
+      if (pos.y > 0.06) return say('Land to work the loose end')
+      tether.toggle(false)
+      velocity.setScalar(0)
+      regions.groundHands(bot, () => tether.toggle(true))
+      return
+    }
     if (tether.active && tether.key(e.code)) {
       keys.add(e.code)
       e.preventDefault()

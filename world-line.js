@@ -161,7 +161,7 @@ export function makeTargets(solids, staff, player) {
   for (const [i, o] of solids.entries()) {
     if (o.disabled || o.cargo || (o.bottom ?? o.y ?? 0) > 0.35 || o.h < 0.52 || o.sled) continue
     result.push({
-      id: 's' + i,
+      id: (o.tree ? 'tree' : 'fixed') + ':' + [o.x, o.z, o.w, o.d ?? o.w].join('/'),
       name: o.tree ? 'Tree' : o.w > 1 || (o.d ?? 0) > 1 ? 'Structure' : 'Post',
       p: surface(o, player),
       box: o,
@@ -182,6 +182,7 @@ export function makeTargets(solids, staff, player) {
 export function fieldLine(scene, bot, offset = () => V()) {
   const root = group(scene),
     cable = lineMesh(root)
+  const looseLine = new TowLine([])
   const ring = new T.Mesh(new T.TorusGeometry(0.117, 0.017, 8, 24), amber)
   root.add(ring)
   const cuffs = [0, 1].map(() => {
@@ -202,7 +203,6 @@ export function fieldLine(scene, bot, offset = () => V()) {
     auto = true,
     line,
     load = 0,
-    hold = '',
     reason = '',
     pins = 0
   const collars = cuffs.map(() => {
@@ -314,12 +314,12 @@ export function fieldLine(scene, bot, offset = () => V()) {
             .add(pos),
         )
         cable.draw([hand, ...held, V(-0.37, 1, 0.54).applyQuaternion(bot.root.quaternion).add(pos)])
-      } else
-        cable.draw([
-          hand,
-          V(0, 0.73, 0.53).applyQuaternion(bot.root.quaternion).add(pos),
-          V(-0.37, 1, 0.54).applyQuaternion(bot.root.quaternion).add(pos),
-        ])
+      } else {
+        const second = V(-0.37, 1, 0.54).applyQuaternion(bot.root.quaternion).add(pos)
+        looseLine.initial = 1.16
+        looseLine.update(hand, second, 0, Math.min(dt, 1 / 30))
+        cable.draw(looseLine.nodes)
+      }
     } else {
       const a = ends[0].p,
         b = ends[1]?.p ?? hand
@@ -368,7 +368,7 @@ export function fieldLine(scene, bot, offset = () => V()) {
           ' N · ' +
           (auto ? 'Free spool' : 'Locked') +
           (pins ? ' · ' + pins + ' bends' : '')
-        : 'Ready',
+        : 'G  Work loose end',
       'Z  Reel in   X  Feed   F  Lock / free   R  Untie   Y  Stow',
     ].join('\n')
     if (hud && hud.textContent !== text) hud.textContent = text

@@ -90,6 +90,19 @@ export function atlas(scene, canvas, controls, fleet, fx, clearInput, checkpoint
     old = -1
     setMode('orbit')
   }
+  let handsHome = null
+  function groundHands(bot, returnToField) {
+    previousControls = controls.enabled
+    controls.enabled = false
+    clearInput()
+    document.exitPointerLock?.()
+    ui.hidden = false
+    active = true
+    document.body.classList.add('survey')
+    handsHome = returnToField
+    view.cord.moveTo(scene, bot)
+    view.cord.toggle(true)
+  }
   function show(id) {
     if (!active) {
       previousControls = controls.enabled
@@ -109,6 +122,12 @@ export function atlas(scene, canvas, controls, fleet, fx, clearInput, checkpoint
     if (view.rope.active) view.rope.toggle(false)
     view.releaseLine()
     view.cord.toggle(false)
+    if (handsHome) {
+      const onClose = handsHome
+      handsHome = null
+      view.cord.moveTo()
+      queueMicrotask(onClose)
+    }
     if (world.rescues.player) return
     if (shipping.active) shipping.close()
     active = false
@@ -959,6 +978,11 @@ export function atlas(scene, canvas, controls, fleet, fx, clearInput, checkpoint
   }
   let orbit = null
   function cordMode(on) {
+    if (on && view.rope.state().ends.length) return
+    if (handsHome) {
+      hide()
+      return
+    }
     if (on) {
       if (!current() || view.injury?.phase || view.mobility !== 'ground') return
       if (!view.walking) setMode('walk')
@@ -1033,6 +1057,10 @@ export function atlas(scene, canvas, controls, fleet, fx, clearInput, checkpoint
         stop(e)
         if (!e.repeat) {
           if (e.code === 'KeyY') {
+            if (handsHome) {
+              hide()
+              return
+            }
             cordMode(false)
             toggleField()
           } else if (e.code === 'Escape' || e.code === 'KeyG') cordMode(false)
@@ -1126,12 +1154,17 @@ export function atlas(scene, canvas, controls, fleet, fx, clearInput, checkpoint
       show(id)
       if ($('labPanel').hidden) $('showLab').click()
     },
+    groundHands,
     freightMode,
     hide,
     get active() {
       return active
     },
     update(dt) {
+      if (handsHome) {
+        view.cord.tick(world.age, dt)
+        return
+      }
       last -= dt
       if (last <= 0) {
         refresh()
@@ -1217,6 +1250,10 @@ export function atlas(scene, canvas, controls, fleet, fx, clearInput, checkpoint
       }
     },
     draw(renderer, camera) {
+      if (handsHome) {
+        view.cord.draw(renderer, camera)
+        return true
+      }
       if (shipping.active) {
         shipping.view.draw(renderer, camera)
         return true
@@ -1226,12 +1263,12 @@ export function atlas(scene, canvas, controls, fleet, fx, clearInput, checkpoint
       return true
     },
     cord: view.cord.cord,
-    ropeKit: () => (!active || !current() ? view.cord.save() : undefined),
+    ropeKit: () => (handsHome || !active || !current() ? view.cord.save() : undefined),
     loadRope: (data) => {
       if (data) view.cord.restore({ ...data, active: false })
     },
     save: () =>
-      active && current()
+      !handsHome && active && current()
         ? {
             selected,
             mode,
