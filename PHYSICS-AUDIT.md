@@ -14,6 +14,14 @@ Run `node balance-test.mjs` to compare 30 and 205 N·s lateral impulses and meas
 
 Horizontal navigation still uses a collision capsule or a traffic route. Walking uses a reduced model with planned load fractions, a flat support plane and fixed grips. Its joint masses do not have individual scenery colliders. Rapier supplies individual rigid bodies, collision impulses and articulated self-righting during a fall. The original geometric solver still handles flight, swimming and wheeled or tracked poses.
 
+## Hands and fasteners
+
+The optical feed uses the player camera and existing arm chains. Mouse aim supplies a wrist target, with reach limited by the links. A driver can engage one fastener at a time. Wheel or horizontal mouse input changes its angle and depth in four increments. The screws are captive. The simulation does not resolve individual thread collisions or model cross-threading.
+
+A held salvage part has a dynamic Rapier body with a fixed joint to a kinematic jaw proxy. Its collision mask excludes the player's navigation capsule. The proxy follows the wrist. The fingers close visually and do not simulate independent fingertip friction. The tool uses a reach check and an extending bit. A compatible bracket aligns the part before tightening. The panel and final bracket travel use constrained positions.
+
+Run `node play-test.mjs` to exercise the driver, partial loosening, armor fitting, dropped module recovery, walking and a full machine repair. `node world-test.mjs` checks persistence including an unfinished mounting screw.
+
 ## City traffic
 
 Run `npm run test:traffic` to reproduce the proximity comparison. Seed 3666579449, starting age 1,700 seconds, first eight settlements, 80 seconds per settlement at 30 samples per second. The baseline uses the former direct timetable positions. The revised path reserves room for the robot ahead before moving, brakes into each corner and turns during the stop. Each pair is counted once per sample when horizontal center separation is under 1.25 m.

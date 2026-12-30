@@ -41,26 +41,86 @@ export async function walk(page, x, z) {
     [x, z],
   )
   console.log('Walk', x, z, final)
+  if (Math.hypot(x - final[0], z - final[2]) >= 0.7)
+    console.log(
+      await page.evaluate(() => {
+        const s = state()
+        return [s.balance, s.view, s.heading, s.fleet.units.map((u) => u.p), s.service]
+      }),
+    )
   assert.ok(Math.hypot(x - final[0], z - final[2]) < 0.7)
 }
-export async function drag(page, to = '#partTarget', source = '#grabPart') {
-  const center = async (id) => {
-    const b = await page.locator(id).boundingBox()
-    assert.ok(b, id + ' not visible')
-    return [b.x + b.width / 2, b.y + b.height / 2]
-  }
-  const from = await center(source)
-  const target = Array.isArray(to) ? to : await center(to)
-  await page.mouse.move(...from)
+
+// Use projected world coordinates only to aim real pointer and wheel events.
+export async function eyes(page) {
+  if (!(await tick(page)).service.active) await page.keyboard.press('e')
+  const s = await tick(page, 84)
+  assert.ok(s.service.active)
+  return s.service
+}
+async function aim(page, kind, label = '') {
+  const s = (await tick(page, 5)).service
+  const hit = s.targets.find((a) => a[0] === kind && a[4].includes(label))
+  assert.ok(hit, JSON.stringify({ kind, label, s }))
+  const [, x, y] = hit
+  await page.mouse.move(x, y)
+  await tick(page, 9)
+}
+export async function clickPart(page, kind, label = '') {
+  await aim(page, kind, label)
   await page.mouse.down()
-  await page.mouse.move(...target, { steps: 8 })
   await page.mouse.up()
-  return tick(page, 4)
+  return tick(page, 45)
+}
+export async function drive(page, tight = false, count = 4) {
+  await aim(page, 'screw', tight ? 'Tighten' : 'Loosen')
+  await page.mouse.down()
+  await tick(page, 10)
+  for (let n = 0; n < count; n++) {
+    await page.mouse.wheel(0, tight ? 100 : -100)
+    await tick(page, 1)
+  }
+  await page.mouse.up()
+  return tick(page, 6)
+}
+export async function fasten(page, tight = false) {
+  const count = (s) =>
+    s.targets.filter((a) => a[0] === 'screw' && a[4].includes(tight ? 'Tighten' : 'Loosen')).length
+  let s = (await tick(page)).service
+  while (count(s)) {
+    const after = (await drive(page, tight)).service
+    assert.ok(count(after) < count(s), JSON.stringify({ s, after }))
+    s = after
+  }
+  return s
+}
+export async function fit(page) {
+  const s = await clickPart(page, 'socket')
+  assert.ok(s.service.pending, JSON.stringify(s))
+  await fasten(page, true)
+  const final = await tick(page)
+  assert.ok(!final.service.pending)
+  return final
 }
 export async function strip(page) {
-  for (let n = 0; n < 3; n++) await drag(page, '#scrapTarget')
-  return drag(page)
+  const s = await eyes(page)
+  if (!s.tool) assert.ok((await clickPart(page, 'tool')).service.tool)
+  await fasten(page)
+  for (let i = 0; i < 3; i++) {
+    const b = await clickPart(page, 'part')
+    assert.ok(b.service.carrying, JSON.stringify(b))
+    await page.keyboard.press('f')
+    const after = await tick(page, 12)
+    assert.ok(!after.service.carrying, JSON.stringify(after))
+  }
+  await fasten(page)
+  return clickPart(page, 'part')
 }
 export async function repair(page) {
-  for (let n = 0; n < 3; n++) await drag(page)
+  await eyes(page)
+  await fasten(page)
+  await clickPart(page, 'open')
+  await fit(page)
+  await clickPart(page, 'close')
+  await fasten(page, true)
 }

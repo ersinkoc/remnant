@@ -1,4 +1,4 @@
-import { walk, tick, strip, drag } from './hands-test.mjs'
+import { walk, tick, strip, eyes, clickPart, drive, fasten, fit } from './hands-test.mjs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
@@ -9,7 +9,8 @@ import { installWorld, createWorld } from './world-service.mjs'
 const dir = mkdtempSync(join(tmpdir(), 'remnant-test-'))
 const server = await createServer({
   configFile: false,
-  server: { host: '127.0.0.1', port: 5193 },
+  cacheDir: 'node_modules/.vite-hand-world',
+  server: { host: '127.0.0.1', port: 5193, hmr: false },
   plugins: [
     {
       name: 'world-test',
@@ -47,15 +48,19 @@ const delay = (ms) => new Promise((r) => setTimeout(r, ms))
 try {
   let p = await open()
   await walk(p, 0.56, -1.44)
-  await p.keyboard.press('e')
-  await drag(p)
-  await p.keyboard.press('e')
-  await drag(p)
-  await p.keyboard.press('e')
-  await drag(p, '#scrapTarget')
-  await drag(p, '#scrapTarget')
-  await drag(p)
-  await drag(p)
+  await eyes(p)
+  await clickPart(p, 'tool')
+  await fasten(p)
+  await clickPart(p, 'part')
+  await fit(p)
+  for (let n = 0; n < 2; n++) {
+    await clickPart(p, 'part')
+    await p.keyboard.press('f')
+    await tick(p, 10)
+  }
+  await fasten(p)
+  await clickPart(p, 'part')
+  await fit(p)
   const before = await p.evaluate(() => {
     advance(14 * 60)
     return state()
@@ -86,6 +91,7 @@ try {
   await walk(p, -1.16, -1.44)
   await walk(p, -1.16, -10.9)
   await walk(p, -4.7, -11.11)
+  await walk(p, -4.7, -11.29)
   await p.keyboard.press('e')
   assert.equal((await strip(p)).service.carrying, 'Alternator')
   await p.close({ runBeforeUnload: true })
@@ -93,17 +99,27 @@ try {
   p = await open()
   if (await p.locator('#journal').isVisible()) await p.keyboard.press('Escape')
   assert.equal((await tick(p)).service.carrying, 'Alternator')
+  await walk(p, -1.47, -11.08)
+  await walk(p, -1.47, -13.95)
+  await walk(p, -8.56, -13.95)
+  await walk(p, -8.56, -11.39)
   await walk(p, -10.6, -11.39)
-  await p.keyboard.press('e')
-  await drag(p)
-  await drag(p)
+  await eyes(p)
+  await fasten(p)
+  await clickPart(p, 'open')
+  await clickPart(p, 'socket')
+  await drive(p, true, 2)
+  assert.equal((await tick(p)).service.pending, 'Alternator')
   await p.close({ runBeforeUnload: true })
   await delay(400)
   p = await open()
-  assert.equal(await p.evaluate(() => state().sites[7]), 2)
+  assert.equal(await p.evaluate(() => state().sites[7]), 1)
   if (await p.locator('#journal').isVisible()) await p.keyboard.press('Escape')
-  await p.keyboard.press('e')
-  await drag(p)
+  const partial = await eyes(p)
+  assert.equal(partial.targets[0][3], 2)
+  await fasten(p, true)
+  await clickPart(p, 'close')
+  await fasten(p, true)
   assert.equal(await p.evaluate(() => state().sites[7]), 3)
   await p.close({ runBeforeUnload: true })
   await delay(500)

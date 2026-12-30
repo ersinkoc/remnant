@@ -1,8 +1,12 @@
-import { strip, drag, repair, tick } from './hands-test.mjs'
+import { strip, fit, repair, tick } from './hands-test.mjs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import assert from 'node:assert/strict'
-const server = await createServer({ configFile: false, server: { host: '127.0.0.1', port: 5191 } })
+const server = await createServer({
+  configFile: false,
+  cacheDir: 'node_modules/.vite-hand-all',
+  server: { host: '127.0.0.1', port: 5191, hmr: false },
+})
 await server.listen()
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 try {
@@ -150,9 +154,10 @@ try {
     [10.61, -24.79],
   ]
   for (const [i, p] of wrecks.entries()) {
+    console.log('Servicing wreck', 12 + i)
     await visit(...p)
     assert.equal((await strip(page)).sites[i], 4)
-    if (!i) await drag(page)
+    if (!i) await fit(page)
     else {
       await visit(...machines[i - 1])
       await repair(page)

@@ -670,12 +670,22 @@ export function pose(bot, t, phase = 0, walk = 0, bend = 0, reach = null, grip =
     if (physics) {
       for (const axis of ['x', 'y', 'z']) servo(physics, hand, axis, hand.rotation[axis], 0.023, 36, 9)
     }
+    const drive = bot.handDrive
+    const closure = drive
+      ? i === drive.side
+        ? drive.tool || drive.grabbing
+          ? 1
+          : 0
+        : drive.closed
+          ? 1
+          : 0
+      : grip
     for (let f of fingers) {
-      const angle = -i * (0.18 + 0.34 * grip + 0.036 * idle)
+      const angle = -i * (0.18 + 0.34 * closure + 0.036 * idle)
       if (!physics) f.rotation.z = angle
       else
         for (let j = 0; j < 3; j++, f = f.children[0])
-          servo(physics, f, 'z', j ? -i * (0.36 + 0.16 * grip) : angle, 0.00015, 0.55, 0.12)
+          servo(physics, f, 'z', j ? -i * (0.36 + 0.16 * closure) : angle, 0.00015, 0.55, 0.12)
     }
   }
   if (bot.helpers?.length) operate(bot, t, reach, grip, chain)

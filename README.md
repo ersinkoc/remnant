@@ -10,14 +10,14 @@ Remnant is a single-player WebGL 2 simulation built with Three.js r188, Rapier a
 
 ## Play your first shift
 
-Walk to the front of **Wreck 12** with WASD. Click the nearby marker or press **E** to inspect the wreck. Nothing moves or comes loose until you drag it. Use **M** to mark a different destination.
+Walk to the front of **Wreck 12** with WASD. Press **E** for the robot's optical feed. Keep walking in this view, right-drag to look around and move the mouse to aim a hand. Get close enough to reach the hardware. Use **M** to mark another destination.
 
-1. Drag the front guard and both shoulder plates off in any order. Drop each on **Scrap** or choose **Carry** to take it with you. With a plate in hand, press **E** and drag it onto your own chest or shoulder. A new plate replaces the previous one on that mount. **F** discards a plate or sets down a module.
-2. Pull the exposed power cell to **Grippers**. Drag it into the mount on Unit 07 to cut power consumption by 39%.
-3. Walk out through the hangar gate to **Wreck 13**. Extract the alternator and carry it to the **Substation** with WASD. If you set the module down, walk back and click the marker to pick it up.
-4. Slide the yellow cover up, drag the alternator into the socket and pull the cover down to latch it. The restored substation doubles charging speed.
+1. Click the orange power driver next to the wreck. Aim at one gold screw, hold the left mouse button and roll the wheel up. You can also pull the mouse left while holding the screw. Each screw backs out separately and turns cyan when loose. The screws stay captive in the plate.
+2. Remove all the fasteners on a plate and click the plate to grip it. **F** discards armor or puts down a module. To fit armor, click the cyan mounting bracket on your chassis. Hold each protruding screw and scroll down or push right to tighten it. The plate only locks in after every fastener is tight.
+3. Remove the guard and both shoulder plates in any order. Unscrew the power cell, grip it and fit it to your own chassis for 39% lower consumption.
+4. Walk through the gate to **Wreck 13**. Extract the alternator and carry it to the substation. Use **H** to look down and click a module you put down. At the substation, undo both access panel screws, click to open the cover, seat the alternator and tighten its screws. Click the cover to lower it and tighten both remaining screws. The restored station doubles charging speed.
 
-Right-click or press **Escape** to leave inspection. Dropping outside a target cancels that drag. Completed steps and the part in your hands survive a reload. Each operation pays one credit, with three for latching a machine. Spend credits at station parts shops. Crate delivery remains a separate job. Press **G** for automatic delivery or **F** to pick up and put down the crate yourself.
+Completed work, individual screw positions, the driver, held parts and unfinished installations survive a reload. Spend credits at station parts shops. Crate delivery remains a separate job. Press **G** for automatic delivery or **F** to pick up and put down the crate yourself.
 
 **Q** marks the nearest memory shard for 12 seconds. Walk over it to read the record and restore up to 12 Wh. The main battery starts full, holds its charge at rest with empty hands and allows slower reserve travel at zero. Use **M** to select a site, **R** to recharge and **X** to walk outside. **V** follows a worker. Open **N** to explore the atlas once the crew has founded a settlement. Press **J** to see what happened while you were away.
 
@@ -61,10 +61,13 @@ The hosted game saves in the current browser on this domain. On return it simula
 | V / Escape | Observe the next fleet unit / return to Unit 07 |
 | C | External, over shoulder, optical feed |
 | Drag / wheel | Look around / external zoom |
-| Click in shoulder or optical mode / L | Lock pointer |
+| Click in shoulder view / L | Lock pointer |
 | Escape | Release pointer or interrupt travel |
-| E | Inspect within reach or pick up a nearby loose module |
-| Left mouse drag | Remove a plate, carry a part, fit a module or slide a cover |
+| E / H | Toggle optical feed / look down |
+| Mouse / Wheel / Hold left Alt | Aim a hand, adjust reach or steer the other hand |
+| Right drag | Look around in optical feed |
+| Left click / Tab | Grip or seat hardware / swap driver hands when free |
+| Hold left click + wheel up or down | Loosen or tighten the screw under the driver |
 | F | Pick up, carry manually and set down |
 | G | Deliver the crate to the opposite marked pad |
 | R | Dock or end charging after engagement |

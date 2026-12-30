@@ -36,7 +36,7 @@ for (const name of process.argv.slice(2)) {
     await page.keyboard.up('w')
     await page.keyboard.up('d')
     await page.evaluate(() => advance(20))
-    await capture(name, 'KeyE', 1)
+    await capture(name, 'KeyE', 70)
   }
   if (name === 'outside') await capture(name, 'KeyX', 96, '')
   if (name === 'shoulder') await capture(name, 'KeyC', 20)
