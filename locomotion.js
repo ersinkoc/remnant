@@ -2,6 +2,17 @@ import { Vector3, Matrix4, MathUtils } from 'three'
 const V = (...a) => new Vector3(...a)
 const { clamp } = MathUtils
 const gravity = 9.81
+
+// Limit the change in ground velocity, including when reversing at full speed.
+// Use actual motion on the previous frame so a wall cannot store up speed.
+export function groundDrive(bot, target, dt) {
+  const before = bot.step?.drive || V()
+  const limit = target.lengthSq() === 0 ? 11 : 7.6
+  return target
+    .sub(before)
+    .clampLength(0, limit * dt)
+    .add(before)
+}
 const Y = V(0, 1, 0)
 
 // Lumped joint masses, in metres, kilograms and seconds. Integrate forces
@@ -188,7 +199,10 @@ export function stabilize(bot, state, desired) {
   const accel = state.accel.clone().applyAxisAngle(Y, -yaw)
   const height = Math.max(0.5, desired.y)
   const inertia = mass * height * height
-  const lean = accel.clone().multiplyScalar(0.055).clampLength(0, 0.34)
+  const lean = accel
+    .clone()
+    .multiplyScalar(0.055)
+    .clampLength(0, bot.crate ? 0.09 : 0.34)
   if (!state.pelvis) state.pelvis = desired.clone()
   const p = state.pelvis
   const contact = limbs.filter((l) => l.sole.p.y <= 1e-6 && l.load > 0)

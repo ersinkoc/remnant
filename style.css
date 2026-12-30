@@ -93,7 +93,7 @@ i {
   display: inline-block;
 }
 nav {
-  gap: 28px;
+  gap: clamp(8px,1.7vw,28px);
 }
 button {
   color: inherit;
@@ -1177,3 +1177,83 @@ body:has(#atlas.cordMode) #lineHUD{display:none}
 
 body:has(#lineHUD:not([hidden])) > footer :is(nav,.compass),body:has(#lineHUD:not([hidden])) #atlas .cityFooter{display:none}
 #lineHUD{bottom:3vh}
+
+/* Field objective, projected target and optional manual tool timing. */
+#guide, #waypoint, #syncCut {
+  position: absolute;
+  z-index: 3;
+  color: #fffdf3;
+  text-shadow: 0 1px 5px #000b;
+}
+#guide[hidden], #waypoint[hidden], #syncCut[hidden], #startTask[hidden],
+body:is(.survey,.aboard) > :is(#guide,#waypoint,#syncCut),
+body:has(#guide:not([hidden]),#syncCut:not([hidden])) > footer .compass,
+body:has(#syncCut:not([hidden])) > #msg {display:none}
+#guide {
+  top:calc(5vh + 58px);
+  left:3.5vw;
+  width: min(274px,30vw);
+  padding:13px 15px;
+  pointer-events:none;
+  background:linear-gradient(100deg,#071419e8,#071419a8 85%,#07141965);
+  border-left:3px solid #ffb640;
+}
+#missionMeta, #moveHint, #syncTitle, #syncPrompt {
+  font: bold 11px/1.35 monospace;
+  letter-spacing:.45px;
+}
+#missionMeta {display:flex;justify-content:space-between;color:#ffbe50}
+#missionDistance {color:#b4f2dc}
+#guide h2 {margin:8px 0 4px;font:700 20px/1.15 Arial}
+#guide p {margin:0 0 10px;color:#d4dfdc;font:13px/1.42 Arial}
+#moveHint {margin-top:10px;font-weight:400;color:#cee0df;letter-spacing:0}
+#startTask {
+  padding:5px 10px 5px 5px;
+  background:#ffbe50;
+  color:#182020;
+  border-radius:3px;
+  font-size:13px;
+  text-shadow:none;
+}
+#startTask:hover {background:#ffe0a6}
+#startTask kbd {display:grid; width:23px;height:23px;border:0;background:#162528;color:#ffca72;font-size:12px}
+#missionProgress {background:#ffffff30;height:3px}
+#missionProgress i {display:block;height:100%;background:#74edcf}
+#waypoint {pointer-events:none;transform:translate(-50%,-100%);text-align:center;z-index:2;display:flex;align-items:center;flex-direction:column-reverse;gap:7px;--marker:#ffbd51}
+#waypoint[data-shard="true"] {--marker:#73efff}
+#waypoint i {width:15px;height:15px;border:2px solid var(--marker);transform:rotate(45deg);background:#10191ec7;box-shadow:0 0 0 1px #0006}
+#waypoint i:after {content:"";position:absolute;inset:3px;background:var(--marker)}
+#waypoint span {color:var(--marker);background:#07171bdd;padding:4px 7px;font:700 11px monospace;white-space:nowrap}
+#syncCut {
+  left:50%;bottom:16%;transform:translateX(-50%);
+  display:grid;width:min(355px,90vw);gap:10px;text-align:center;
+  padding:14px 20px;background:#07161af2;border-top:2px solid #ffb640;
+}
+#syncTitle {color:#fff;font-size:13px}
+#timingBar i {height:auto}
+@media (max-width:1020px) {
+  nav {gap:8px}
+  nav button {gap:5px;font-size:12px}
+  #count {display:none}
+}
+@media (max-width:850px) {
+  nav [data-action="deliver"] {display:none}
+}
+#syncPrompt {color:#80edd6}
+#timingBar {position:relative;height:9px;background:linear-gradient(to right,#445052 27%,#51d4a9 27% 55%,#445052 55%)}
+#timingBar i {position:absolute;width:4px;top:-4px;bottom:-4px;background:white;box-shadow:0 0 5px black}
+#syncCut[data-result="hit"] {border-color:#51d4a9}
+#syncCut:is([data-result="early"],[data-result="late"]) #syncPrompt {color:#ffb640}
+@media (max-width:850px), (max-height:590px) {
+  #guide {top:12vh;width:min(240px,44vw);padding:9px}
+  #guide h2 {font-size:16px}
+  #guide p {font-size:12px}
+  #moveHint {font-size:10px}
+  #network {max-width:42vw}
+}
+@media(max-width:600px) {
+  #guide {top:13vh}
+  #missionMeta {font-size:9px}
+  #network:not(:has(#fleet:not([hidden]))) :is(#activity,#census) {display:none}
+  #syncCut {bottom:23%}
+}

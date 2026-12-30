@@ -144,7 +144,7 @@ export function events(scene, R, world, debris) {
         '  ·  Move close to recover',
     )
   }
-  function tick(t, pos, online, fx, say, free) {
+  function tick(t, pos, online, fx, say, free, power) {
     clock = t
     ring.visible = t - pulse < 1.4
     if (ring.visible) {
@@ -170,7 +170,8 @@ export function events(scene, R, world, debris) {
         l.taken = true
         l.o.visible = false
         fx.latch()
-        say(l.title + '  /  ' + l.body, 5.4)
+        power.adjust(12)
+        say(l.title + '  /  ' + l.body + '  ·  +12 Wh', 5.4)
         nextMessage = t + 6
       }
     if (t > nextMessage && t % 85 > 52 && pos.z < -9 && !online(2)) {

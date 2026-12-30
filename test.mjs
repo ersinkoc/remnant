@@ -118,6 +118,7 @@ try {
   console.log(result.s, result.maxError)
   assert.ok(result.maxError < 0.005)
   assert.equal(result.s.plates, 21)
+  assert.equal(result.s.rhythm.credits, 6)
   assert.equal(
     result.s.sites.reduce((a, b) => a + b),
     46,

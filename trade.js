@@ -214,6 +214,7 @@ export class Exchange {
     this.actions = []
     this.orders = []
     this.earnings = 0
+    this.fieldPay = 0
     this.purchases = []
     this.fitted = { arms: 0, battery: 0, drive: 0 }
     this.spent = 0
@@ -243,7 +244,7 @@ export class Exchange {
     return { wages, sales, staff, net: sales - wages }
   }
   get wallet() {
-    return this.earnings - this.spent
+    return this.earnings + this.fieldPay - this.spent
   }
   get capacity() {
     return this.fitted.arms + (this.fitted.layout?.arms ?? 2) / 2

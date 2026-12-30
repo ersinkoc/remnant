@@ -34,6 +34,7 @@ import {
   shade,
   surface,
 } from './parts.js'
+import { groundDrive } from './locomotion.js'
 import { pivot, pose, robot, fitHardware, batteryLights } from './robot.js'
 import { fieldLine } from './world-line.js'
 import { cityView } from './city.js'
@@ -853,7 +854,9 @@ export function express(scene, hero, net, cam, controls, fx, checkpoint, power) 
     const speed =
       rate ||
       Math.max(0.4, 1 - (town.conditions?.depth || 0) * 0.62) *
-        (power.percent <= 0 ? 0.85 : market.pace * (keys.has('ShiftLeft') ? 3.8 : 2.08))
+        (power.percent <= 0
+          ? 0.85
+          : market.pace * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 4.05 : 2.38))
     const valid = (x, z) => {
       if (z < 2.8 || (z < 10 && Math.abs(x) > 1) || Math.abs(x) > town.span - 2 || z > town.span * 2 + 7)
         return false
@@ -870,9 +873,11 @@ export function express(scene, hero, net, cam, controls, fx, checkpoint, power) 
       )
     }
     const prev = p.clone()
-    if (valid(p.x + d.x * dt * speed, p.z)) p.x += d.x * dt * speed
+    const travel = d.clone().multiplyScalar(speed)
+    if (!rate) groundDrive(rider, travel, dt)
+    if (valid(p.x + travel.x * dt, p.z)) p.x += travel.x * dt
     else if (rider.motion) rider.motion.vx = 0
-    if (valid(p.x, p.z + d.z * dt * speed)) p.z += d.z * dt * speed
+    if (valid(p.x, p.z + travel.z * dt)) p.z += travel.z * dt
     else if (rider.motion) rider.motion.vz = 0
     near = p.y <= 0.01 && Math.hypot(p.x, p.z - 2.8) < 1.25
     if (d.lengthSq()) face(Math.atan2(d.x, d.z), dt)
@@ -1061,9 +1066,9 @@ export function express(scene, hero, net, cam, controls, fx, checkpoint, power) 
     const units = job?.qty ?? (state.pending ? market.activeOrder?.qty : 0) ?? 0
     const atPad = step === 'platform'
     if (!atPad || power.percent >= 100) charging = false
-    if (charging) power.adjust(dt * 14)
+    if (charging) power.adjust(dt * 24)
     else if (!atPad && step !== 'wait')
-      power.adjust(-dt * (0.09 + walk * 0.35 * (rider.frame?.layout.efficiency ?? 1) + units * 0.065))
+      power.adjust(-dt * (walk * 0.105 * (rider.frame?.layout.efficiency ?? 1) + units * 0.012))
     batteryLights(rider, power.percent)
     pad.visible = charging
     if (charging) pad.position.set(id * gap, height, 2.8)

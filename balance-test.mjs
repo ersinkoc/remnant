@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { Group, Vector3 } from 'three'
 import { robot, pose } from './robot.js'
+import { groundDrive } from './locomotion.js'
 
 const bot = robot(new Group())
 const step = (n) => pose(bot, n / 60, n / 10, 0, 0, null, 0, 1 / 60)
@@ -44,4 +45,21 @@ for (let n = 0; n < 96; n++) {
   pose(worker, n / 12, 0, 0, n % 24 < 12 ? 1.55 : 0, null, 0, 1 / 12)
   assert.ok(!worker.fall && worker.step.physics.unsupported === 0)
   assert.ok(worker.step.physics.pelvis.y < 1.09)
+}
+
+// Reversing the direction key is a braking request, not an impact.
+for (const speed of [2.38, 4.05]) {
+  const unit = robot(new Group())
+  let previous = 0
+  for (let i = 0; i < 360; i++) {
+    const target = new Vector3(0, 0, i < 180 ? speed : -speed)
+    const v = groundDrive(unit, target, 1 / 60)
+    if (i > 1) assert.ok(Math.abs(v.z - previous) <= 7.6 / 60 + 1e-8)
+    previous = v.z
+    unit.root.position.addScaledVector(v, 1 / 60)
+    if (i >= 180) unit.root.rotation.y = Math.min(Math.PI, unit.root.rotation.y + 4 / 60)
+    pose(unit, i / 60, i / 5, 1)
+    assert.ok(!unit.fall)
+  }
+  assert.equal(previous, -speed)
 }

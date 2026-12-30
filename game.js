@@ -29,6 +29,7 @@ import {
   glow,
   cyan,
 } from './parts.js'
+import { groundDrive } from './locomotion.js'
 import { pivot, pose, batteryLights } from './robot.js'
 const $ = (q) => document.querySelector(q),
   clamp = (x) => Math.min(1, Math.max(0, x)),
@@ -101,10 +102,11 @@ export async function game(scene, bot, field, actual, controls) {
         box(scene, yellow, pad.x + i * 0.43, 0.01, pad.z + j * 0.35, 0.05, 0.01, 0.23)
         box(scene, yellow, pad.x + i * 0.34, 0.01, pad.z + j * 0.44, 0.23, 0.01, 0.05)
       }
-  let energy = 78,
+  let energy = 100,
     boost = false,
     holding = false,
     pad = 0,
+    deliveryPay = 0,
     mode = '',
     stage = '',
     time = 0,
@@ -223,13 +225,219 @@ export async function game(scene, bot, field, actual, controls) {
       : s.steps[s.level]
   const complete = (s) => s.level === (s.parts ? 4 : 3)
   const ready = (s) => !complete(s) && (s.parts || s.level !== 1 || stock.has(s.id))
-  const nearest = () =>
-    sites.filter(ready).sort((a, b) => a.point.distanceToSquared(pos) - b.point.distanceToSquared(pos))[0]
+  // Complete a salvage / installation pair before recommending the next one.
+  // Walking up to another available site always takes priority.
+  function objective() {
+    const local = sites
+      .filter(ready)
+      .sort((a, b) => a.point.distanceToSquared(pos) - b.point.distanceToSquared(pos))[0]
+    if (
+      local &&
+      pos.distanceTo(local.point) < 1.65 &&
+      (local.parts || local.level === 2 || stock.has(local.id))
+    )
+      return local
+    if (!complete(sites[0])) return sites[0]
+    const machines = sites.slice(7).filter((s) => !complete(s))
+    const next = machines.find((s) => s.level === 2 || stock.has(s.id)) || machines[0]
+    return next && (next.level === 2 || stock.has(next.id) ? next : sites[next.id])
+  }
+  let assisted = false,
+    timing = '',
+    chain = 0,
+    best = 0,
+    hits = 0,
+    scanTime = 0
+  const working = () => stage === 'strip' || stage === 'repair'
+  const duration = () =>
+    stage === 'repair' ? 3.19 : selected?.level === 1 || selected?.level === 2 ? 2.16 : 2.68
+  function syncCut() {
+    if (!working() || timing || bot.fall || !unlocked()) return
+    const ratio = time / duration()
+    if (ratio >= 0.27 && ratio <= 0.55) {
+      timing = 'hit'
+      hits++
+      best = Math.max(best, ++chain)
+      power.adjust(5)
+      fleet.frontier.exchange.fieldPay += chain % 4 === 0 ? 2 : 1
+      tone(540, 1150, 0.22)
+    } else {
+      timing = ratio < 0.27 ? 'early' : 'late'
+      chain = 0
+      tone(204, 105, 0.15)
+    }
+  }
+  function finishCut() {
+    if (!timing) chain = 0
+    timing = ''
+  }
+  $('#syncCut').onclick = syncCut
+  $('#startTask').onclick = () => {
+    if (!holding && energy >= 10 && !objective() && !rail.ready()) return $('#openAtlas').click()
+    action(holding ? 'deliver' : energy < 10 ? 'charge' : objective() ? 'work' : 'rail')
+  }
+  const ui = Object.fromEntries(
+    [
+      'guide',
+      'missionID',
+      'missionDistance',
+      'missionName',
+      'missionDetail',
+      'missionProgress',
+      'startTask',
+      'moveHint',
+      'waypoint',
+      'syncCut',
+      'syncTitle',
+      'syncPrompt',
+      'timingBar',
+    ].map((id) => [id, $('#' + id)]),
+  )
+  const rewards = [
+    '39% less battery drain',
+    'Double charging speed',
+    'Drain the flooded yard',
+    'Extend scanner range',
+    '16% faster travel',
+    'Restore night lighting',
+    'Contact the distant machine',
+  ]
+  function textOf(node, value) {
+    if (node.textContent !== value) node.textContent = value
+  }
+  function updateGuide(site) {
+    const hidden =
+      rail.active || regions.active || tour.watching || fleet.watching || tether.active || !!bot.fall
+    const busy = working()
+    ui.guide.hidden = hidden || busy
+    ui.syncCut.hidden = hidden || !busy
+    ui.waypoint.hidden = true
+    if (hidden) return
+    if (busy) {
+      const f = clamp(time / duration())
+      ui.syncCut.dataset.result = timing
+      textOf(ui.syncTitle, title(site) + '   /   ' + (site.level + 1) + ' of ' + (site.parts ? 4 : 3))
+      ui.timingBar.firstElementChild.style.left = 100 * f + '%'
+      textOf(
+        ui.syncPrompt,
+        timing === 'hit'
+          ? 'Perfect  ×' + chain + '   ·   +5 Wh   ·   +' + (chain % 4 === 0 ? 2 : 1) + ' cr'
+          : timing
+            ? 'Too ' + timing + '   ·   Auto cycle'
+            : 'Space or click in green   ·   +5 Wh & 1 cr',
+      )
+      return
+    }
+    const low = energy < 10 && !holding && !mode && scanTime <= 0
+    const shard =
+      scanTime > 0 && !mode && !holding && !low
+        ? incident.logs
+            .filter((l) => !l.taken)
+            .sort((a, b) => a.o.position.distanceToSquared(pos) - b.o.position.distanceToSquared(pos))[0]
+        : null
+    let goal = site?.point
+    let label = site?.name
+    let id = site ? 'FIELD TASK   /   0' + (site.id + 1) + ' of 07' : 'DISTRICT ONLINE'
+    let name = site ? (site.parts ? 'Salvage ' + site.name : 'Restore ' + site.name) : 'Explore the network'
+    let detail = site
+      ? site.parts
+        ? site.id
+          ? 'Recover the ' +
+            site.part.toLowerCase() +
+            ' for the ' +
+            sites[6 + site.id].name.toLowerCase() +
+            '.'
+          : 'Fit the power cell to cut energy use by 39%.'
+        : rewards[site.id] + '.'
+      : 'Visit the station to take freight jobs.'
+    let key = 'E',
+      cta = 'Navigate & ' + (site?.parts ? 'salvage' : 'repair')
+    if (mode === 'charge' || low) {
+      id = low ? 'LOW POWER' : 'POWER BAY'
+      name = stage === 'power' ? 'Charging ' + Math.ceil(energy) + '%' : 'Recharge at the dock'
+      detail = low ? 'Return now or collect a blue memory shard.' : 'The dock disconnects at full charge.'
+      goal = dock
+      label = 'Dock'
+      key = 'R'
+      cta = 'Return to dock'
+    } else if (mode === 'carry' || mode === 'deliver' || holding) {
+      id = 'FREIGHT   /   T-06'
+      name = holding ? 'Deliver the crate' : 'Collect the crate'
+      detail = holding
+        ? 'Set down on the marked pad with F for 5 cr, or auto-deliver for 3 cr.'
+        : 'Carry it to the other pad to earn station credits.'
+      goal = holding ? pads[1 - pad] : V(cargo.x, 0, cargo.z)
+      label = holding ? 'Drop zone' : 'Crate'
+      key = 'G'
+      cta = 'Deliver to pad'
+    } else if (mode === 'rail' || mode === 'walk') {
+      id = 'TRANSIT'
+      name = mode === 'rail' ? 'Reach the station' : home ? 'Leave the hangar' : 'Return to the hangar'
+      detail = 'Follow the route through the service bay.'
+      goal = route.at(-1)
+      label = 'Destination'
+    } else if (shard) {
+      id = 'ARCHIVE   /   ' + incident.logs.filter((l) => l.taken).length + ' of 08'
+      name = 'Find the blue shard'
+      detail = 'Walk over it to recover a memory and 12 Wh.'
+      label = 'Shard'
+      goal = shard.o.position
+    } else if (!site) {
+      key = 'P'
+      cta = 'Go to station'
+      if (!rail.ready()) {
+        key = 'N'
+        cta = 'Open atlas'
+        detail = 'Inspect settlements and follow the crew.'
+      }
+    }
+    const distance = goal ? Math.hypot(goal.x - pos.x, goal.z - pos.z) : 0
+    textOf(ui.missionID, id + '   ·   ' + fleet.frontier.exchange.wallet + ' cr')
+    textOf(ui.missionDistance, goal ? Math.ceil(distance) + ' m' : '')
+    textOf(ui.missionName, name)
+    textOf(ui.missionDetail, detail)
+    ui.missionProgress.hidden = !mode
+    if (mode)
+      ui.missionProgress.firstElementChild.style.width =
+        (mode === 'charge' && stage === 'power' ? energy : 100 / (1 + distance * 0.25)) + '%'
+    ui.startTask.hidden = !!mode || !!shard
+    textOf(ui.startTask.firstElementChild, key)
+    textOf(ui.startTask.lastElementChild, cta)
+    textOf(
+      ui.moveHint,
+      stage === 'go' || stage === 'turn'
+        ? 'Auto travel   ·   WASD to take over'
+        : mode
+          ? 'Operation in progress'
+          : energy < 20
+            ? 'R recharge   ·   Q locate power'
+            : 'WASD move   ·   Shift run   ·   Q scan',
+    )
+    if (!goal || distance < (holding ? 0.48 : 1.1) || stage === 'lift' || stage === 'lower') return
+    const point = V(goal.x, shard || holding ? 0.65 : 2.05, goal.z).project(actual)
+    const behind = point.z > 1 || point.z < -1
+    const x = behind ? (point.x > 0 ? 5 : 95) : T.MathUtils.clamp(50 + point.x * 50, 6, 94)
+    const offscreen = behind || Math.abs(point.x) > 0.88
+    const y = offscreen ? 60 : T.MathUtils.clamp(50 - point.y * 50, 17, 75)
+    ui.waypoint.hidden = false
+    ui.waypoint.style.left = x + '%'
+    ui.waypoint.style.top = y + '%'
+    ui.waypoint.dataset.shard = !!shard
+    textOf(ui.waypoint.lastElementChild, offscreen ? (x < 50 ? '← ' + label : label + ' →') : label)
+  }
   function manifest() {
     $('#inventory').textContent =
-      plates + ' plates  /  ' + ([...stock.values()].map((s) => s.part).join(' · ') || 'No loose modules')
+      fleet.frontier.exchange.wallet +
+      ' cr  /  ' +
+      plates +
+      ' plates  /  ' +
+      ([...stock.values()].map((s) => s.part).join(' · ') || 'No loose modules')
     $('#archive').textContent =
-      'Memory shards  /  ' +
+      'Precision hits ' +
+      hits +
+      ' · Best streak ' +
+      best +
+      '  /  Memory shards  /  ' +
       incident.logs.filter((l) => l.taken).length +
       ' of 8.  Pulse with Q, then walk over the blue markers.'
     for (const l of incident.logs)
@@ -299,6 +507,7 @@ export async function game(scene, bot, field, actual, controls) {
     turnRate = 0
     velocity.setScalar(0)
     next('')
+    timing = ''
     say(message)
     selected = null
     route = []
@@ -321,7 +530,7 @@ export async function game(scene, bot, field, actual, controls) {
     next('go')
   }
   function action(a, site) {
-    if (rail.active) return
+    if (rail.active || bot.fall) return
     if (tether.active) tether.toggle(false)
     if (pos.y > 0.01) return say('Land before interacting · Ctrl')
     if (a === 'rail' && !rail.ready()) return say('No active railway yet · waiting for a trade route')
@@ -355,7 +564,8 @@ export async function game(scene, bot, field, actual, controls) {
     }
     if (a === 'charge' && energy >= 99.96) return say('Battery full')
     if (a === 'work') {
-      selected = site || nearest()
+      assisted = !site
+      selected = site || objective()
       if (!selected) return say('All systems restored')
       if (!ready(selected)) return say('Missing module')
     }
@@ -438,6 +648,11 @@ export async function game(scene, bot, field, actual, controls) {
   }
   document.addEventListener('keydown', (e) => {
     if (!unlocked() || e.repeat || bot.fall) return
+    if (e.code === 'Space' && working()) {
+      e.preventDefault()
+      syncCut()
+      return
+    }
     if (e.code === 'KeyY') {
       ropeTool()
       return
@@ -493,7 +708,10 @@ export async function game(scene, bot, field, actual, controls) {
     if (e.code === 'Escape') cancel()
     if (e.code === 'KeyC') cycle()
     if (e.code === 'KeyM') openBook()
-    if (e.code === 'KeyQ') incident.scan(pos, online(3), fx, say)
+    if (e.code === 'KeyQ') {
+      scanTime = 12
+      incident.scan(pos, online(3), fx, say)
+    }
     if (e.code === 'KeyL') canvas.requestPointerLock?.()
     const task = { KeyP: 'rail', KeyE: 'work', KeyF: 'carry', KeyG: 'deliver', KeyR: 'charge', KeyX: 'walk' }[
       e.code
@@ -592,7 +810,7 @@ export async function game(scene, bot, field, actual, controls) {
   }
   function turn(a, dt) {
     const delta = angle(a - root.rotation.y)
-    const limit = holding ? 2.45 : 3.64
+    const limit = holding ? 2.95 : 4.25
     turnRate = T.MathUtils.damp(turnRate, T.MathUtils.clamp(delta * 10, -limit, limit), 19, dt)
     if (Math.sign(turnRate) !== Math.sign(delta)) turnRate = 0
     root.rotation.y += Math.sign(delta) * Math.min(Math.abs(delta), Math.abs(turnRate) * dt)
@@ -620,11 +838,11 @@ export async function game(scene, bot, field, actual, controls) {
         turn(a, dt)
         let speed =
           (holding
-            ? 1.09 + Math.log2(1 + fleet.frontier.exchange.fitted.arms) * 0.15
+            ? 1.65 + Math.log2(1 + fleet.frontier.exchange.fitted.arms) * 0.15
             : online(4)
-              ? 2.23
-              : 1.75) * clamp(1 - Math.abs(angle(a - root.rotation.y)) * 2.6)
-        speed = Math.min(speed * fleet.frontier.exchange.pace, Math.sqrt(dist * 8))
+              ? 3.35
+              : 2.85) * clamp(1 - Math.abs(angle(a - root.rotation.y)) * 2.6)
+        speed = Math.min(speed * fleet.frontier.exchange.pace, Math.sqrt(dist * 14))
         velocity.z = T.MathUtils.damp(velocity.z, speed, 10, dt)
         const dest = pos
           .clone()
@@ -676,9 +894,10 @@ export async function game(scene, bot, field, actual, controls) {
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight')
       const speed =
         fleet.frontier.exchange.pace *
+        (energy > 0 ? 1 : 0.55) *
         (holding
-          ? 0.96 + Math.log2(1 + fleet.frontier.exchange.fitted.arms) * 0.15
-          : (run ? 2.62 : 1.49) * (online(4) ? 1.16 : 1))
+          ? 1.48 + Math.log2(1 + fleet.frontier.exchange.fitted.arms) * 0.15
+          : (run ? 4.05 : 2.38) * (online(4) ? 1.16 : 1))
       if (!desired.lengthSq() && pivot(bot, keys, dt, fleet.frontier.exchange.fitted, holding ? 16 : 0)) {
         turnRate = (root.rotation.y - rot) / dt
         if (view) az = root.rotation.y
@@ -719,7 +938,7 @@ export async function game(scene, bot, field, actual, controls) {
           pos.y = 9
           bot.motion.vy = Math.min(0, bot.motion.vy)
         }
-      } else velocity.lerp(desired.multiplyScalar(speed), 1 - Math.exp(-dt * 10))
+      } else velocity.copy(groundDrive(bot, desired.multiplyScalar(speed), dt))
       const r = holding ? 1.005 : 0.664
       for (const axis of ['x', 'z']) {
         const q = pos.clone()
@@ -729,7 +948,7 @@ export async function game(scene, bot, field, actual, controls) {
         else {
           if (!bot.motor && !bot.motion && Math.abs(velocity[axis]) > 0.6) {
             const impulse = (bot.balanceImpulse ??= V())
-            impulse[axis] -= velocity[axis] * (bot.mass || 64) * 0.84
+            impulse[axis] -= velocity[axis] * (bot.mass || 64) * (run ? 0.84 : 0.48)
           }
           velocity[axis] = 0
           if (bot.motion) bot.motion['v' + axis] = 0
@@ -770,7 +989,14 @@ export async function game(scene, bot, field, actual, controls) {
       core.position.copy(s.point).add(V(0, 1.08, -0.703))
       core.rotation.set(0, 0, 0)
     }
+    finishCut()
     s.level++
+    if (assisted && ready(s)) {
+      time = 0
+      fx.latch()
+      queueMicrotask(() => update.checkpoint?.())
+      return
+    }
     if (s.level === 3) {
       s.status.material = cyan
       s.lamp.material.color.set(0x33e8ff)
@@ -794,7 +1020,9 @@ export async function game(scene, bot, field, actual, controls) {
       rail.tick(dt, t)
       return
     }
-    time += dt
+    scanTime = Math.max(0, scanTime - dt)
+    time +=
+      dt * (working() ? (timing === 'hit' ? 2.35 : 1.24) : stage === 'lift' || stage === 'lower' ? 1.12 : 1)
     notice -= dt
     if (notice <= 0) $('#msg').textContent = ''
     const network = fleet.frontier.evolution.field
@@ -837,7 +1065,7 @@ export async function game(scene, bot, field, actual, controls) {
       look = V(-0.71, 1.27, 0.41)
       if (stage === 'power') {
         if (u >= 1.26 && u - dt < 1.26) fx.latch()
-        if (k === 1) power.adjust(dt * (online(1) ? 19 : 8.4))
+        if (k === 1) power.adjust(dt * (online(1) ? 48 : 24))
         say(k < 1 ? 'Connecting rear power port' : 'Charging  /  ' + Math.floor(energy) + '%', 0.3)
         if (energy >= 100) {
           next('release')
@@ -854,14 +1082,13 @@ export async function game(scene, bot, field, actual, controls) {
         energy -
           power.scale *
             dt *
-            (0.19 +
-              walk * 0.35 * (bot.frame?.layout.efficiency ?? 1) +
-              (mode ? 0.19 : 0) +
-              (holding ? 0.08 : 0)) *
+            (walk *
+              (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 0.145 : 0.105) *
+              (bot.frame?.layout.efficiency ?? 1) +
+              (working() ? 0.11 : 0) +
+              (holding ? 0.035 : 0)) *
             (boost ? 0.61 : 1),
       )
-      if (energy < 19 && !mode && !holding && pos.y < 0.01) action('charge')
-      if (energy < 19 && holding && !mode) say('Low power. Set down cargo with F.', 0.3)
     }
     if (stage === 'strip') {
       const s = selected,
@@ -917,6 +1144,7 @@ export async function game(scene, bot, field, actual, controls) {
       }
       say(s.name + '  /  ' + (n + 1) + ' of 4  ·  ' + title(s), 0.22)
       if (u >= a) {
+        finishCut()
         s.level++
         queueMicrotask(() => update.checkpoint?.())
         partObj = null
@@ -972,6 +1200,7 @@ export async function game(scene, bot, field, actual, controls) {
       bend = 1.613 * ease(a / 1.25) * (1 - raise)
       carried.lerp(V(0, 0.236, 0.75), 1 - raise)
       if (lift && u >= 1.54 && !holding) {
+        deliveryPay = 0
         fx.latch()
         holding = cargo.disabled = true
         rigid.setBodyType(R.RigidBodyType.KinematicPositionBased, true)
@@ -979,9 +1208,12 @@ export async function game(scene, bot, field, actual, controls) {
       if (!lift && u >= 1.72 && holding) {
         fx.impact(1.7)
         holding = cargo.disabled = false
-        if (!manualLoad) {
+        const dest = pads[1 - pad]
+        if (Math.hypot(crate.position.x - dest.x, crate.position.z - dest.z) < 0.52) {
           pad = 1 - pad
-          cargoYaw = pi
+          deliveryPay = manualLoad ? 5 : 3
+          fleet.frontier.exchange.fieldPay += deliveryPay
+          if (!manualLoad) cargoYaw = pi
         }
         cargo.x = crate.position.x
         cargo.z = crate.position.z
@@ -991,7 +1223,14 @@ export async function game(scene, bot, field, actual, controls) {
       }
       if (u >= 3.26) {
         if (lift && !manualLoad) go(pads[1 - pad].clone().add(V(0, 0, 0.75)), pi)
-        else end(lift ? 'Cargo secured  /  WASD move · F set down' : 'Cargo released')
+        else
+          end(
+            lift
+              ? 'Cargo secured  /  WASD move · F set down'
+              : deliveryPay
+                ? 'Delivered  ·  +' + deliveryPay + ' cr  /  Spend at station parts shops'
+                : 'Cargo released',
+          )
       }
     } else if (holding) grip = 1
     if (holding || stage === 'lift' || stage === 'lower') {
@@ -1079,7 +1318,7 @@ export async function game(scene, bot, field, actual, controls) {
       bot.head.rotation.x = trackPitch
     }
     field.update(t, wash.weather)
-    incident.tick(t, pos, online, fx, say, !mode)
+    incident.tick(t, pos, online, fx, say, !mode && !bot.fall && !regions.active, power)
     fx.update({
       walk,
       held: holding,
@@ -1108,7 +1347,7 @@ export async function game(scene, bot, field, actual, controls) {
                   : '#ffbc49'
               : '#ffffff41'),
       )
-    const s = selected || nearest()
+    const s = selected || objective()
     $('#job').textContent = s ? (s.parts ? 'Salvage' : 'Service') : 'Restored'
     $('#load').textContent = holding ? 'Set down' : 'Lift'
     $('#exit').textContent = pos.z < -8 ? 'Hangar' : 'Outside'
@@ -1129,6 +1368,7 @@ export async function game(scene, bot, field, actual, controls) {
       $('#track').textContent = s.name + '   ·   ' + Math.ceil(Math.hypot(dx, dz)) + ' m'
     } else $('#track').textContent = 'All sites online'
     frame(dt)
+    updateGuide(s)
     bot.head.visible = view !== 2 || fleet.watching
     fleet.observe(actual)
     fleet.tourFrame(actual, dt)
@@ -1148,6 +1388,7 @@ export async function game(scene, bot, field, actual, controls) {
     pos: pos.toArray(),
     rot: root.rotation.y,
     energy,
+    rhythm: { assisted, timing, chain, best, hits, deliveryPay },
     boost,
     holding,
     pad,
@@ -1189,6 +1430,7 @@ export async function game(scene, bot, field, actual, controls) {
     cam = 1
     player.setTranslation(V(pos.x, 1, pos.z), true)
     energy = data.energy
+    ;({ assisted = false, timing = '', chain = 0, best = 0, hits = 0, deliveryPay = 0 } = data.rhythm || {})
     boost = data.boost
     holding = cargo.disabled = data.holding
     pad = data.pad
@@ -1280,6 +1522,7 @@ export async function game(scene, bot, field, actual, controls) {
     holding,
     plates,
     energy,
+    rhythm: { timing, chain, best, hits, credits: fleet.frontier.exchange.fieldPay },
     sites: sites.map((s) => s.level),
     view,
     valid: nav.allowed(pos.x, pos.z),

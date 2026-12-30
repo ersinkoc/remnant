@@ -441,6 +441,7 @@ function gait(bot, dt, moving) {
     .sub(s.prev)
     .multiplyScalar(1 / elapsed)
   motion.y = 0
+  s.drive = motion
   const count = Math.max(1, Math.ceil(dt * 120))
   const h = elapsed / count
   const omega = Math.sqrt(9.81 / (1.017 + (bot.frame?.thigh ?? 0.46) + (bot.frame?.shin ?? 0.46) - 0.92))

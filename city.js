@@ -35,6 +35,7 @@ import {
   label,
   glow,
 } from './parts.js'
+import { groundDrive } from './locomotion.js'
 import { pivot, pose, robot, outfit, fitHardware } from './robot.js'
 import { biomes, noise, structures, tileKey } from './frontier.js'
 
@@ -1076,10 +1077,11 @@ export function cityView(home, world, fx, embedded = false) {
         )
         const coast = (x, z) => width > 0 && x >= span - 1 && x < span + 13 + width && z > 7 && z < 26
         step.multiplyScalar(
-          dt *
-            (rate ? 1 : (1 - (visitor.flow?.slow || 0)) * Math.max(0.4, 1 - conditions.depth * 0.62)) *
-            (rate || (keys.has('ShiftLeft') ? 2.91 : 1.55)),
+          (rate ? 1 : (1 - (visitor.flow?.slow || 0)) * Math.max(0.4, 1 - conditions.depth * 0.62)) *
+            (rate || (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 4.05 : 2.38)),
         )
+        if (!rate) groundDrive(visitor, step, dt)
+        step.multiplyScalar(dt)
         if (casualty.display?.braced) step.set(0, 0, 0)
         const prev = p.clone()
         for (const axis of ['x', 'z']) {

@@ -18,10 +18,24 @@
         <kbd>J</kbd> Shift report <small id="sync">Saving</small>
       </button>
       <div class="status">
-        <span>UNIT 07</span><strong id="percent">78%</strong>
+        <span>UNIT 07</span><strong id="percent">100%</strong>
         <div id="battery"></div>
       </div>
     </header>
+    <section id="guide" hidden aria-label="Current objective">
+      <div id="missionMeta"><span id="missionID"></span><span id="missionDistance"></span></div>
+      <h2 id="missionName"></h2>
+      <p id="missionDetail"></p>
+      <div id="missionProgress"><i></i></div>
+      <button id="startTask"><kbd>E</kbd><span></span></button>
+      <div id="moveHint">WASD move &nbsp; Shift run &nbsp; Q scan</div>
+    </section>
+    <div id="waypoint" hidden><i></i><span></span></div>
+    <button id="syncCut" hidden>
+      <span id="syncTitle"></span>
+      <span id="timingBar"><i></i></span>
+      <span id="syncPrompt"></span>
+    </button>
     <div id="lineHUD" hidden></div>
     <aside id="network">
       <button id="crew" title="Watch next unit"><kbd>V</kbd>Home crew <span>● 05</span></button>
@@ -177,6 +191,7 @@
       <nav>
         <button data-action="work"><kbd>E</kbd><span id="job">Salvage</span></button>
         <button data-action="carry"><kbd>F</kbd><span id="load">Lift</span></button>
+        <button data-action="deliver" title="Deliver the crate for 3 credits"><kbd>G</kbd>Haul +3 cr</button>
         <button data-action="charge"><kbd>R</kbd>Charge</button>
         <button data-action="walk"><kbd>X</kbd><span id="exit">Outside</span></button>
         <button id="log"><kbd>M</kbd>Field log <small id="count"></small></button>
@@ -220,11 +235,12 @@
         shift report<br />V · Watch the fleet / Esc · Return<br />W A S D · Move &nbsp; / &nbsp; Shift ·
         Run<br />Hold ← / → · Turn in place<br />C · External / shoulder / optical feed<br />Mouse · Look &nbsp; / &nbsp; Wheel · Zoom
         externally<br />L · Capture mouse &nbsp; / &nbsp; Esc · Release or cancel<br />M · Field log and
-        inventory<br />E · Work at the nearest available site<br />Q · Magnetic pulse and shard scanner &nbsp;
+        inventory<br />E · Follow objective or work at a nearby site<br />Space · Hit the green zone during salvage and repairs<br />Q · Magnetic pulse and shard scanner &nbsp;
         / &nbsp; X · Travel through the gate<br />R · Recharge &nbsp; / &nbsp; F · Lift or place cargo<br />G
         · Deliver cargo to the opposite pad<br />Y · Field rope / Tab · Cycle nearby targets / E · Tie ends / Z · Reel in / X · Feed / F · Lock length / R · Untie
       </p>
       <p>
+        Each green hit restores up to 5 Wh and pays 1 credit. Every fourth consecutive hit pays 2. Spend credits at station parts shops. Blue shards restore up to 12 Wh.<br />
         Choose a site in the field log to navigate there. Use movement keys to interrupt travel. Set down
         cargo before starting another job.
       </p>

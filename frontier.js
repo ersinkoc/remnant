@@ -310,6 +310,7 @@ export class Frontier {
       stationSince: this.stationSince,
       charterSince: this.charterSince,
       trade: this.exchange.summary(),
+      fieldPay: this.exchange.fieldPay,
       evolution: this.evolution.summary(),
       weather: this.weather.save(),
       rescues: this.rescues.save(),
@@ -324,6 +325,7 @@ export class Frontier {
     }
   }
   restore(data) {
+    this.exchange.fieldPay = data?.fieldPay ?? 0
     if (data?.launched) {
       this.weather.since = data.weather?.since ?? Math.ceil(data.age / 3) * 3
       this.rescues.since = data.rescues?.since ?? data.age

@@ -10,7 +10,11 @@ Remnant is a single-player WebGL 2 simulation built with Three.js r188, Rapier a
 
 ## Play your first shift
 
-Press **E** to salvage the nearby wreck. Use **M** to select a site, **R** to recharge and **X** to walk outside. **V** follows a worker. Open **N** to explore the atlas once the crew has founded a settlement. Press **J** to see what happened while you were away.
+Press **E** or click the gold objective button to salvage Wreck 12. Its power cell cuts consumption by 39%. Next, take the alternator from Wreck 13 and restore the substation to double charging speed. Each guided repair runs through all available stages. You can still choose individual operations from the field log.
+
+Tap **Space** or click when the white indicator crosses the green band. A hit speeds up the tool, restores up to 5 Wh and pays one credit. Every fourth consecutive hit pays two credits. Misses finish automatically. Spend the credits on parts at a station. For repeatable work, press **G** to deliver a crate for 3 credits or use **F** to pick it up and place it on the opposite pad yourself for 5 credits.
+
+**Q** marks the nearest memory shard for 12 seconds. Walk over it to read the record and restore up to 12 Wh. The main battery starts full, holds its charge at rest with empty hands and allows slower reserve travel at zero. Use **M** to select a site, **R** to recharge and **X** to walk outside. **V** follows a worker. Open **N** to explore the atlas once the crew has founded a settlement. Press **J** to see what happened while you were away.
 
 ## Run locally
 
@@ -54,7 +58,8 @@ The hosted game saves in the current browser on this domain. On return it simula
 | Drag / wheel | Look around / external zoom |
 | Click in shoulder or optical mode / L | Lock pointer |
 | Escape | Release pointer or interrupt travel |
-| E | Work on the nearest available site |
+| E | Follow the objective or work at a nearby site |
+| Space during salvage or repair | Time a tool cycle for energy and credits |
 | F | Pick up, carry manually and set down |
 | G | Deliver the crate to the opposite marked pad |
 | R | Dock or end charging after engagement |
