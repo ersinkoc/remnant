@@ -936,7 +936,7 @@ export function express(scene, hero, net, cam, controls, fx, checkpoint, power) 
         rider.step = null
       }
       rig.position.y = 0.04
-      moving = street(dt)
+      if (!rider.fall) moving = street(dt)
     } else if (step === 'return') {
       const dist = Math.hypot(p.x, p.z - 2.8)
       rig.position.y = 0.04

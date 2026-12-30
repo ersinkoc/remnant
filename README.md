@@ -115,7 +115,7 @@ Click any new project in the shift report to visit it. Use Before to compare bui
 
 ## Physics and testing
 
-Rapier simulates dropped panels, drums and released cargo at 60 Hz. The robot uses a kinematic body, swept obstacle bounds, planted feet and two-link limb constraints. During carrying, the crate follows the same transform as the grip targets. Finger contact and small scenery are approximated. Software rendering disables shadows, reflections and post-processing and can be very slow.
+Rapier simulates dropped panels, drums and released cargo at 60 Hz. A navigation capsule checks routes and collisions. Walking bipeds use a separate joint dynamics solver with gravity, motor limits, planted contacts and corrective steps. High-speed impacts in the yard and strong wind can overwhelm the stabilizer. The robot then falls from its current stance and uses its hands and legs to stand again. Run `node balance-test.mjs` and `node balance-view-test.mjs` to check disturbance recovery and player controls. During carrying, the crate follows the same transform as the grip targets. Finger contact and small scenery are approximated. Software rendering disables shadows, reflections and post-processing and can be very slow.
 
 Run npx playwright install chromium and npm test for headless simulation, grip, navigation, field log, camera and audio signal checks. For screenshots, run node check.mjs shot work charge outside shoulder optics while the development server is on port 5173. Run node smoke.mjs for a live render and input check.
 

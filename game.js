@@ -47,6 +47,7 @@ export async function game(scene, bot, field, actual, controls) {
   solids.push(cargo)
   footprint(solids)
   const nav = navigation(solids)
+  bot.floorObstacles = solids
   const wash = new FlowScene(scene, solids, 0)
   for (const z of [-11.4, -15.5, -21, -25]) for (const x of [-7, 0, 7]) wash.scatter(x, z, 13, 3.8)
   await R.init()
@@ -436,7 +437,7 @@ export async function game(scene, bot, field, actual, controls) {
     } else if (stage === 'power' && energy > 18 && time > 1.26) next('release')
   }
   document.addEventListener('keydown', (e) => {
-    if (!unlocked() || e.repeat) return
+    if (!unlocked() || e.repeat || bot.fall) return
     if (e.code === 'KeyY') {
       ropeTool()
       return
@@ -534,7 +535,8 @@ export async function game(scene, bot, field, actual, controls) {
       const head = bot.head.localToWorld(V(0, 0.122, 0.236))
       camera.up.copy(Y)
       if (view === 2) {
-        if (tight) dir.copy(V(0, 0, 1).applyQuaternion(bot.head.getWorldQuaternion(new T.Quaternion())))
+        if (tight || bot.fall)
+          dir.copy(V(0, 0, 1).applyQuaternion(bot.head.getWorldQuaternion(new T.Quaternion())))
         camera.position.copy(head).addScaledVector(dir, 0.038)
         camera.lookAt(camera.position.clone().add(dir))
         actual.copy(camera)
@@ -545,6 +547,7 @@ export async function game(scene, bot, field, actual, controls) {
       } else {
         focus.copy(pos)
         focus.y = pos.y + 1.69
+        if (bot.fall) bot.body.getWorldPosition(focus)
         camera.position.copy(focus).addScaledVector(right, 0.63).addScaledVector(dir, -2.1)
         camera.position.y = Math.max(0.31, camera.position.y)
         camera.lookAt(focus.clone().addScaledVector(dir, 3.8))
@@ -557,7 +560,8 @@ export async function game(scene, bot, field, actual, controls) {
       camera.updateProjectionMatrix()
       focus.copy(pos)
       focus.y = pos.y + 1.16
-      if (cam === 0 && !mode && camera.aspect > 0.94) focus.x += 1.04
+      if (bot.fall) bot.body.getWorldPosition(focus)
+      else if (cam === 0 && !mode && camera.aspect > 0.94) focus.x += 1.04
       if (tight) {
         focus.addScaledVector(V(0, 0, 1).applyQuaternion(root.quaternion), mode === 'charge' ? -0.56 : 0.38)
         focus.y = stage === 'power' ? 1.36 : 1.04
@@ -579,7 +583,7 @@ export async function game(scene, bot, field, actual, controls) {
       camera.position.y = Math.max(0.25, camera.position.y)
       controls.update()
       nav.clip(camera, controls.target, actual)
-      if (tight || holding) {
+      if (tight || holding || bot.fall) {
         const distance = Math.max(0.4, actual.position.distanceTo(controls.target))
         actual.fov = T.MathUtils.clamp((2 * Math.atan(1.47 / distance) * 180) / Math.PI, 41, 76)
         actual.updateProjectionMatrix()
@@ -723,6 +727,10 @@ export async function game(scene, bot, field, actual, controls) {
         tether.constrain(q, pos)
         if ((pos.y <= 0.01 || q.z < -10) && nav.allowed(q.x, q.z, r) && fleet.canMove(q, holding)) pos.copy(q)
         else {
+          if (!bot.motor && !bot.motion && Math.abs(velocity[axis]) > 0.6) {
+            const impulse = (bot.balanceImpulse ??= V())
+            impulse[axis] -= velocity[axis] * (bot.mass || 64) * 0.84
+          }
           velocity[axis] = 0
           if (bot.motion) bot.motion['v' + axis] = 0
         }
@@ -796,7 +804,19 @@ export async function game(scene, bot, field, actual, controls) {
       bot.root.rotation.x = bot.root.rotation.z = 0
       pos.y = 0
     }
-    let speed = move(dt)
+    if (bot.fall) {
+      keys.clear()
+      if (mode) end('')
+      if (tether.active) tether.toggle(false)
+      if (holding) {
+        holding = cargo.disabled = manualLoad = false
+        rigid.setBodyType(R.RigidBodyType.Dynamic, true)
+        rigid.setLinvel(velocity, true)
+      }
+      velocity.setScalar(0)
+      say(bot.fall.s.control?.phase || 'Balance lost', 0.2)
+    }
+    let speed = bot.fall ? 0 : move(dt)
     if (pos.y > 0.01) {
       speed = 0
       say('Flight · ' + Math.round(network.loadout.charge) + '% · Ctrl to land', 0.2)
@@ -1025,7 +1045,16 @@ export async function game(scene, bot, field, actual, controls) {
       target = (i) => V(0.37 * i, 1, 0.54)
       grip = 1
     }
+    const fitted = fleet.frontier.exchange.fitted
+    bot.mass = 64 + 2 * fitted.arms + 2.5 * fitted.battery + 1.5 * fitted.drive
+    const down = !!bot.fall
     pose(bot, t, phase, walk, bend, target, grip, dt)
+    if (!down && bot.fall) fx.impact(2)
+    if (down && !bot.fall) {
+      const offset = bot.body.position.clone().applyQuaternion(root.quaternion)
+      const next = pos.clone().add(V(offset.x, 0, offset.z))
+      if (nav.allowed(next.x, next.z, 0.664) && fleet.canMove(next, false)) pos.copy(next)
+    }
     if (bot.contact) fx.foot(bot.contact, holding)
     if (look) {
       const d = look
@@ -1037,7 +1066,7 @@ export async function game(scene, bot, field, actual, controls) {
         -0.4,
         0.62,
       )
-    } else if (view)
+    } else if (view && !bot.fall)
       bot.head.rotation.set(
         T.MathUtils.clamp(pitch - bot.body.rotation.x, -0.74, 0.72),
         T.MathUtils.clamp(angle(az - root.rotation.y) - bot.body.rotation.y, -1.16, 1.16),
@@ -1045,8 +1074,10 @@ export async function game(scene, bot, field, actual, controls) {
       )
     trackYaw = T.MathUtils.damp(trackYaw, bot.head.rotation.y, 11, dt)
     trackPitch = T.MathUtils.damp(trackPitch, bot.head.rotation.x, 11, dt)
-    bot.head.rotation.y = trackYaw
-    bot.head.rotation.x = trackPitch
+    if (!bot.fall) {
+      bot.head.rotation.y = trackYaw
+      bot.head.rotation.x = trackPitch
+    }
     field.update(t, wash.weather)
     incident.tick(t, pos, online, fx, say, !mode)
     fx.update({
@@ -1238,6 +1269,12 @@ export async function game(scene, bot, field, actual, controls) {
     wash: wash.stats,
     pos: pos.toArray(),
     heading: root.rotation.y,
+    balance: {
+      fall: !!bot.fall,
+      phase: bot.fall?.s.control?.phase,
+      tilt: bot.step?.physics?.tilt.length(),
+      reaction: bot.step?.physics?.reaction,
+    },
     stage,
     mode,
     holding,

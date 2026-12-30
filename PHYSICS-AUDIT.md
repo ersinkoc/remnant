@@ -4,7 +4,15 @@
 
 Run `node turn-test.mjs` for left and right turns beyond one revolution, braking, heading wrap and walking reversals at 12, 30, 60 and 120 Hz. The test samples heel and toe positions in world space, checks sole clearance, verifies that each raised foot carries zero load and measures bone lengths. The browser test holds both arrow keys in succession and checks the final heading and position.
 
-The controller schedules double support, transfers load and holds each supporting sole fixed. A linear inverted pendulum estimates lateral balance from the planned pressure trajectory. The player's stationary turn integrates angular speed with an 85 N·m drive limit, assumed friction coefficient of 0.72 and payload inertia. These are model parameters. Grounded locomotion uses inverse kinematics on level surfaces. The load fractions are planned, not measured contact impulses from the fall solver.
+The controller schedules double support, transfers load and holds each supporting sole fixed. A linear inverted pendulum estimates lateral balance from the planned pressure trajectory. The player's stationary turn integrates angular speed with an 85 N·m drive limit, assumed friction coefficient of 0.72 and payload inertia. These are model parameters. The step planner supplies pressure targets. Each sole integrates a bounded swing force and yaw torque. A loaded sole stays fixed on a level surface.
+
+## Joint dynamics and loss of balance
+
+The walking solver integrates lumped joint masses under gravity, projects the coupled link constraints and advances damped motors at substeps of at most 1/120 s. Each knee and elbow has its own velocity. Ankle support, limb mass distribution, payload, acceleration and wind enter the torso balance equations. The controller tries a corrective step toward the projected fall. Insufficient support or excessive tilt transfers the current pose and momentum to the Rapier fall and righting solver.
+
+Run `node balance-test.mjs` to compare 30 and 205 N·s lateral impulses and measure hand support during recovery. Run `node balance-view-test.mjs` to sprint into an obstruction in the yard, check that navigation pauses and verify that the robot can turn again after standing.
+
+Horizontal navigation still uses a collision capsule or a traffic route. Walking uses a reduced model with planned load fractions, a flat support plane and fixed grips. Its joint masses do not have individual scenery colliders. Rapier supplies individual rigid bodies, collision impulses and articulated self-righting during a fall. The original geometric solver still handles flight, swimming and wheeled or tracked poses.
 
 ## City traffic
 

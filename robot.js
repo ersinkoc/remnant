@@ -1,3 +1,5 @@
+import { loseBalance, fallingPose } from './recovery-physics.js'
+import { articulate, dynamics, servo, sole, stabilize } from './locomotion.js'
 import { fitPrototype } from './evolved-part.js'
 import { roll, operate } from './fabrication.js'
 import { onFloor } from './anatomy.js'
@@ -425,6 +427,8 @@ function gait(bot, dt, moving) {
       l.plant = offset(l.i, rot).add(p)
       l.yaw = rot
       l.lift = 0
+      l.sole = null
+      l.lastTarget = null
     }
   }
   const s = bot.step
@@ -440,6 +444,11 @@ function gait(bot, dt, moving) {
   const count = Math.max(1, Math.ceil(dt * 120))
   const h = elapsed / count
   const omega = Math.sqrt(9.81 / (1.017 + (bot.frame?.thigh ?? 0.46) + (bot.frame?.shin ?? 0.46) - 0.92))
+  // Step toward the predicted loss of support. A free foot can widen
+  // the base, but a planted foot must stay where contact occurred.
+  const catchStep = s.physics ? s.physics.tilt.clone().addScaledVector(s.physics.rate, 1 / omega) : V()
+  if (catchStep.length() < 0.095) catchStep.setScalar(0)
+  else catchStep.clampLength(0, 0.22)
   for (let n = 1; n <= count; n++) {
     const center = s.prev.clone().lerp(p, n / count)
     const yaw = s.yaw + spin * h * n
@@ -450,18 +459,24 @@ function gait(bot, dt, moving) {
       0.54 / Math.abs(spin),
       (0.43 * (bot.frame?.gait ?? 1)) / speed,
     )
-    const period = Math.max(0.096, cadence)
-    if (!s.active) {
+    const period = Math.max(0.096, catchStep.lengthSq() ? Math.min(0.24, cadence) : cadence)
+    // Keep the old support until the swing sole has actually landed.
+    if (!s.active && bot.limbs.every((l) => !l.sole || l.sole.p.y <= 1e-6)) {
       const error = (l) => {
         const target = offset(l.i, yaw).add(center)
         return Math.hypot(l.plant.x - target.x, l.plant.z - target.z) + 0.13 * Math.abs(wrap(yaw - l.yaw))
       }
       const [a, b] = bot.limbs
-      const first = s.next || Math.sign(spin) || 1
+      const first = s.next || Math.sign(catchStep.x) || Math.sign(spin) || 1
       const foot = first === a.i ? a : b,
         other = foot === a ? b : a
       const l = error(other) > error(foot) + 0.12 ? other : foot
-      if (speed > 0.08 || Math.abs(spin) > 0.12 || Math.max(error(a), error(b)) > 0.012) {
+      if (
+        catchStep.lengthSq() ||
+        speed > 0.08 ||
+        Math.abs(spin) > 0.12 ||
+        Math.max(error(a), error(b)) > 0.012
+      ) {
         s.active = error(l) < 0.012 && error(l === a ? b : a) > 0.012 ? (l === a ? b : a) : l
         s.startLoad = s.load
         s.phase = 0
@@ -499,6 +514,8 @@ function gait(bot, dt, moving) {
         const lead = (1 - s.phase + 0.58) * s.period
         const heading = yaw + spin * lead
         const target = center.addScaledVector(s.velocity.clone().applyAxisAngle(Y, spin * lead * 0.5), lead)
+        if (catchStep.lengthSq())
+          target.add(V(l.i * Math.max(0, catchStep.x * l.i), 0, catchStep.z).applyAxisAngle(Y, heading))
         const width = stance + 0.057 * Math.min(1, (Math.abs(spin) * s.period) / 0.53)
         l.plant
           .sub(offset(l.i, l.yaw))
@@ -517,14 +534,15 @@ function gait(bot, dt, moving) {
       preview = (s.load * omega) / (omega + 12)
     }
     s.balance = T.MathUtils.damp(s.balance, preview, omega, h)
+    for (const l of bot.limbs) {
+      l.load = (1 + l.i * s.load) / 2
+      sole(l, p, rot, h)
+    }
   }
   s.prev.copy(p)
   s.yaw = rot
   for (const l of bot.limbs) {
-    l.load = (1 + l.i * s.load) / 2
-    l.foot.position.copy(l.plant).sub(p).applyAxisAngle(Y, -rot)
-    l.foot.position.y = 0.151 + l.lift
-    l.foot.rotation.set(0, wrap(l.yaw - rot), 0)
+    l.foot.rotation.set(0, wrap(l.sole.yaw - rot), 0)
   }
   return -s.balance * stance
 }
@@ -547,6 +565,11 @@ export function pivot(bot, keys, dt, fitted = {}, payload = bot.crate ? 16 : 0) 
   return true
 }
 export function pose(bot, t, phase = 0, walk = 0, bend = 0, reach = null, grip = 0, dt = 1 / 60) {
+  if (bot.fall) {
+    bot.contact = 0
+    recoveryHands(bot, fallingPose(bot, dt))
+    return
+  }
   if (bot.recoveryMeshes) {
     for (const o of bot.recoveryMeshes.hidden) o.visible = true
     for (const o of bot.recoveryMeshes.digits) o.visible = false
@@ -591,6 +614,13 @@ export function pose(bot, t, phase = 0, walk = 0, bend = 0, reach = null, grip =
     body.rotation.y = 0
     body.rotation.z = idle * 0.003
   }
+  const physics = !bot.motor && bot.step ? dynamics(bot, dt) : null
+  if (physics) {
+    recoveryHands(bot, null)
+    servo(physics, body, 'y', body.rotation.y, 0.76, 380, 115)
+    stabilize(bot, physics, body.position.clone())
+    for (const axis of ['x', 'y', 'z']) servo(physics, head, axis, head.rotation[axis], 0.13, 94, 17)
+  }
   // Lower the pelvis when a planted foot would exceed the leg's reach.
   if (!bot.motor)
     for (const { foot, i } of limbs) {
@@ -600,9 +630,12 @@ export function pose(bot, t, phase = 0, walk = 0, bend = 0, reach = null, grip =
         foot.position.y + Math.sqrt(Math.max(0.02, (legReach - 0.004) ** 2 - h * h)),
       )
     }
+  const chain = (...args) =>
+    physics ? articulate(physics, ...args, false, !!reach && grip > 0) : solve(...args)
+  const leg = physics ? (...args) => articulate(physics, ...args, true) : solve
   for (let { i, thigh, shin, foot, arm, fore, hand, fingers } of limbs) {
     if (!bot.motor)
-      solve(
+      leg(
         thigh,
         shin,
         body.position.clone().add(V(i * hip, 0, 0)),
@@ -628,14 +661,29 @@ export function pose(bot, t, phase = 0, walk = 0, bend = 0, reach = null, grip =
       )
     if (reach) hand.position.lerp(reach(i), grip)
     const pole = V(i * (0.24 + 0.32 * grip), -0.45, -1)
-    solve(arm, fore, shoulder, hand.position, pole, upper, lower, 0.305, upper + lower - 0.009)
+    chain(arm, fore, shoulder, hand.position, pole, upper, lower, 0.305, upper + lower - 0.009)
     const foreDir = hand.position.clone().sub(fore.position).normalize()
     hand.quaternion.setFromUnitVectors(V(0, -1, 0), foreDir)
     if (grip)
       hand.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-1.48, 0, -i * 0.071)), grip * 0.78)
-    for (let f of fingers) f.rotation.z = -i * (0.18 + 0.34 * grip + 0.036 * idle)
+    if (physics) {
+      for (const axis of ['x', 'y', 'z']) servo(physics, hand, axis, hand.rotation[axis], 0.023, 36, 9)
+    }
+    for (let f of fingers) {
+      const angle = -i * (0.18 + 0.34 * grip + 0.036 * idle)
+      if (!physics) f.rotation.z = angle
+      else
+        for (let j = 0; j < 3; j++, f = f.children[0])
+          servo(physics, f, 'z', j ? -i * (0.36 + 0.16 * grip) : angle, 0.00015, 0.55, 0.12)
+    }
   }
-  if (bot.helpers?.length) operate(bot, t, reach, grip, solve)
+  if (bot.helpers?.length) operate(bot, t, reach, grip, chain)
+  if (physics && bot.helpers)
+    for (const aux of bot.helpers) {
+      servo(physics, aux.wrist, 'x', aux.wrist.rotation.x, 0.023, 36, 9)
+      for (const jaw of aux.jaws) servo(physics, jaw, 'x', jaw.position.x, 0.09, 420, 18, 'position')
+    }
+  if (physics?.falling) loseBalance(bot, physics)
 }
 
 // Bolt upgrades to the existing joint frames so both IK and locomotion keep
@@ -820,10 +868,9 @@ export function outfit(bot, id, p, power = 100, now = Infinity) {
 }
 
 let phalanges
-// The normal hand uses a merged mesh. Reuse its original pivots for the
-// individually simulated links and share the new geometry between casualties.
+// Use the original digit pivots for both the walking servos and ragdoll links.
 export function recoveryHands(bot, s) {
-  if (s.raised >= 1) return
+  if (s?.raised >= 1) return
   if (!phalanges)
     phalanges = [iron, rubber].map((m) => {
       const segment = new T.Group()
@@ -856,8 +903,9 @@ export function recoveryHands(bot, s) {
     }
     bot.recoveryMeshes = { digits, hidden, links }
   }
-  for (const o of bot.recoveryMeshes.hidden) o.visible = false
+  for (const o of bot.recoveryMeshes.hidden) o.visible = !s && o.name === 'contactShadow'
   for (const o of bot.recoveryMeshes.digits) o.visible = true
+  if (!s) return
   for (const { key, pivot } of bot.recoveryMeshes.links) {
     const node = s.joints[key]
     pivot.quaternion.copy(s.joints[node.parent].q).invert().multiply(node.q)

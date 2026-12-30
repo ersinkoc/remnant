@@ -56,7 +56,7 @@ export function recoverySite(m, obstacles, bot) {
   settings.set(m, data)
 }
 
-function start(m) {
+function start(m, walking = false) {
   const { boxes = [], frame, head = V(0, 0.87, 0), helpers = [], wheels = [] } = settings.get(m) ?? {}
   const initial = m.heading == null ? face : Q().setFromAxisAngle(up, m.heading)
   const world = new R.World(V(0, -9.81, 0))
@@ -274,6 +274,7 @@ function start(m) {
     impact: 0,
     line: new TowLine(boxes),
   }
+  if (walking) return sim
   if (cache.size >= 6) discard(cache.keys().next().value)
   cache.set(m, sim)
   return sim
@@ -496,4 +497,99 @@ export function applyRecovery(bot, m, s) {
     if (key !== 'head')
       node.position.copy(link.anchor).applyQuaternion(parent.quaternion).add(parent.position)
   }
+}
+
+// A balance failure starts at the current joint transforms in chassis space.
+// Keep these live bodies out of the replay cache for scripted rescues.
+export function loseBalance(bot, state) {
+  const v = bot.step.velocity.clone().applyAxisAngle(up, -bot.root.rotation.y).clampLength(0, 3)
+  const m = {
+    origin: 0,
+    heading: 0,
+    mass: (bot.mass || 64) + (bot.crate ? 16 : 0),
+    vx: v.x,
+    vz: v.z,
+    force: 0,
+    hook: Infinity,
+    start: 0,
+    deadlines: [Infinity, Infinity, Infinity, 1.4],
+  }
+  recoverySite(m, [], bot)
+  const s = start(m, true)
+  const inv = bot.root.quaternion.clone().invert()
+  for (const o of bot.floorObstacles || []) {
+    if (o.disabled || o.cargo || !o.h) continue
+    const base = o.bottom ?? o.y ?? 0
+    const high = o.bottom == null ? o.h : o.h - base
+    if (high <= 0 || base > 2.6) continue
+    const center = V(o.x, base + high / 2 + 0.04, o.z)
+      .sub(bot.root.position)
+      .applyQuaternion(inv)
+    if (center.length() > 5 + Math.hypot(o.w, o.d ?? o.w, high)) continue
+    s.world.createCollider(
+      R.ColliderDesc.cuboid(o.w, high / 2, o.d ?? o.w)
+        .setRotation(inv)
+        .setTranslation(center.x, center.y, center.z),
+    )
+  }
+  const nodes = { body: bot.body, head: bot.head }
+  for (const l of bot.limbs)
+    for (const k of ['arm', 'fore', 'hand', 'thigh', 'shin', 'foot']) nodes[k + l.i] = l[k]
+  bot.helpers?.forEach((a, i) => {
+    nodes['armh' + i] = a.upper
+    nodes['foreh' + i] = a.lower
+    nodes['handh' + i] = a.wrist
+    a.jaws.forEach((jaw, j) => (nodes['jawh' + i + (j ? 1 : -1)] = jaw))
+  })
+  const omega = V(state.rate.z, 0, -state.rate.x).clampLength(0, 6)
+  for (const link of s.list) {
+    const { body, key, parent, anchor } = link
+    const node = nodes[key]
+    const q = node?.quaternion.clone() || Q().copy(parent.body.rotation())
+    if (key === 'head' || key.startsWith('jaw')) q.premultiply(parent.body.rotation())
+    const p = parent
+      ? anchor.clone().applyQuaternion(parent.body.rotation()).add(parent.body.translation())
+      : bot.body.position.clone()
+    p.y += parent ? 0 : 0.04
+    body.setTranslation(p, true)
+    body.setRotation(q, true)
+    body.setLinvel(omega.clone().cross(p).add(v), true)
+    body.setAngvel(omega, true)
+    link.collider.setFriction(0.82)
+  }
+  s.floor.setFriction(0.84)
+  bot.fall = { s, m, nodes, time: 0 }
+}
+export function fallingPose(bot, elapsed) {
+  const { s, m, nodes } = bot.fall
+  bot.fall.time += Math.min(elapsed, 0.12)
+  while (s.n * dt < bot.fall.time) {
+    step(s, m, s.n * dt)
+    s.n++
+  }
+  const joints = {}
+  for (const { body, key, parent } of s.list) {
+    const node = nodes[key]
+    const q = Q().copy(body.rotation()).normalize()
+    joints[key] = { q, parent: parent?.key }
+    if (!node) continue
+    if (key === 'head' || key.startsWith('jaw')) {
+      node.quaternion.copy(parent.body.rotation()).invert().multiply(q)
+      if (key.startsWith('jaw'))
+        node.position
+          .copy(body.translation())
+          .sub(parent.body.translation())
+          .applyQuaternion(Q().copy(parent.body.rotation()).invert())
+    } else {
+      node.position.copy(body.translation())
+      node.position.y -= 0.04
+      node.quaternion.copy(q)
+    }
+  }
+  if (s.control?.stable > 0.24) {
+    s.world.free()
+    bot.fall = null
+    bot.step = null
+  }
+  return { joints, raised: !bot.fall }
 }

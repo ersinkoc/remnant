@@ -71,6 +71,12 @@ try {
   const walk = await capture('streets')
   assert.equal(walk.mode, 'walk')
   assert.ok(walk.position[2] < -1)
+  // On foot the arrows turn the robot. Browse only from the overview.
+  await page.keyboard.down('ArrowRight')
+  await page.evaluate(() => advance(30))
+  await page.keyboard.up('ArrowRight')
+  assert.equal((await page.evaluate(() => state().atlas.selected)), walk.selected)
+  await page.keyboard.press('c')
   await page.keyboard.press('ArrowRight')
   assert.notEqual((await capture('neighbor')).selected, a.selected)
   const connected = await page.evaluate(() => {
@@ -98,6 +104,7 @@ try {
             pair = [x, z, ...state().atlas.coords]
             break
           }
+          if (state().atlas.mode === 'walk') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
           window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }))
           window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' }))
         }

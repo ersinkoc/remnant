@@ -765,6 +765,16 @@ export function cityView(home, world, fx, embedded = false) {
       const run = world.exchange.workerCareer(w, j, t)
       unit.profile = world.evolution.fit(run.profile, t)
       unit.homeRadius = run.r
+      if (bot.fall) {
+        unit.lastTick = t
+        unit.role = bot.fall.s.control?.phase || 'Balance lost'
+        pose(bot, t, 0, 0, 0, null, 0, dt)
+        if (unit.route) {
+          unit.route.tripped = !!bot.fall
+          queue.push(unit.route)
+        }
+        continue
+      }
       if (!embedded && team.actor(unit, t, dt, conditions.depth)) continue
       if (response.actor(unit, t, dt, conditions.depth)) continue
       if (!unit.route || Math.abs(t - unit.lastTick) > 0.5) {
@@ -798,7 +808,7 @@ export function cityView(home, world, fx, embedded = false) {
     )
     for (const unit of staff) {
       const { bot, w, cargo, profile, route } = unit
-      if (!route || unit.snag?.trip) continue
+      if (!route || unit.snag?.trip || bot.fall) continue
       const { x, z, edge, yaw } = location(route)
       const { r, d, leg, stop } = route
       const period = leg + 4,
@@ -870,7 +880,10 @@ export function cityView(home, world, fx, embedded = false) {
         ? 0.45 * guided.tz * Math.sin(yaw) - 0.45 * guided.tx * Math.cos(yaw)
         : 0
       bot.root.rotation.y = yaw + (guided.yawSlip || 0)
-      if (unit.flow && !unit.guidance) {
+      bot.mass = unit.mass
+      bot.flow = unit.flow
+      bot.floorObstacles = obstacles
+      if (unit.flow && !unit.guidance && bot.motor) {
         const fx = unit.flow.fx + (unit.flow.windX || 0),
           fz = unit.flow.fz + (unit.flow.windZ || 0)
         // Short, critically damped correction while planted; keep the lane reserved.
@@ -999,7 +1012,10 @@ export function cityView(home, world, fx, embedded = false) {
         visitorKit = signature
       }
       walker.mass = 64 + 2 * fitted.arms + 2.5 * fitted.battery + 1.5 * fitted.drive
+      visitor.mass = walker.mass
+      visitor.floorObstacles = obstacles
       const incident =
+        !visitor.fall &&
         !walker.trip &&
         casualty.tick(
           city,
@@ -1015,7 +1031,11 @@ export function cityView(home, world, fx, embedded = false) {
         cord?.toggle(false)
         if (rope?.active) rope.toggle(false)
       }
-      if (cord?.active) {
+      if (visitor.fall) {
+        pose(visitor, t, 0, 0, 0, null, 0, dt)
+        focus.copy(p)
+        focus.y = 1
+      } else if (cord?.active) {
         cord.tick(t, dt)
         visitor.streetVelocity = null
       } else if (walker.trip) {

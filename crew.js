@@ -932,7 +932,7 @@ export function crew(scene, source, solids, R, world, fx) {
       bot.crate = null
     }
     pose(bot, now + u.index, u.phase, u.walk, bend, reach, grip, dt)
-    if (u.flow) {
+    if (u.flow && bot.motor) {
       const yaw = bot.root.rotation.y
       bot.body.rotation.z += T.MathUtils.clamp(
         ((u.flow.fz + (u.flow.windZ || 0)) * Math.sin(yaw) -
@@ -1102,6 +1102,16 @@ export function crew(scene, source, solids, R, world, fx) {
         wash?.sources.length || (wash?.air && u.p.z < -9)
           ? wash.react(u, u.p, 72 + (u.delivery?.qty ?? 0) * 4)
           : null
+      if (!offline) {
+        u.bot.flow = u.flow
+        u.bot.floorObstacles = solids
+        u.bot.mass = 72
+        if (u.bot.fall) {
+          pose(u.bot, now, 0, 0, 0, null, 0, dt)
+          u.walk = 0
+          continue
+        }
+      }
       u.age += dt
       u.elapsed += dt
       const old = u.p.clone()
