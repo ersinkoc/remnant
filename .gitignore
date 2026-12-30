@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.log
+
+/*.jpg
+/*.png
+.env*
+*.local
+*.tmp
+.vscode/
+.idea/

@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+    <title>Remnant • Unit 07</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 46 36" width="46">
+          <path fill="currentColor" d="M0 34 14 2h8L8 34zm12 0L26 2h8L20 34zm12 0L38 2h8L32 34z" /></svg
+        >REMNANT
+      </div>
+      <div class="place">04 / SERVICE BAY</div>
+      <button id="journalButton" title="While you were away (J)">
+        <kbd>J</kbd> Shift report <small id="sync">Saving</small>
+      </button>
+      <div class="status">
+        <span>UNIT 07</span><strong id="percent">78%</strong>
+        <div id="battery"></div>
+      </div>
+    </header>
+    <div id="lineHUD" hidden></div>
+    <aside id="network">
+      <button id="crew" title="Watch next unit"><kbd>V</kbd>Home crew <span>● 05</span></button>
+      <div id="activity"></div>
+      <button id="equipLine"><kbd>Y</kbd> Field rope</button>
+      <button id="openAtlas" title="Explore the world"><kbd>N</kbd> World atlas ↗</button>
+      <span id="census"></span>
+      <button id="tour" title="District construction (B)">
+        <kbd>B</kbd> <span id="buildLabel">Construction</span> ↗
+      </button>
+      <button id="openFreight" title="Watch freight">
+        <kbd>T</kbd> Freight <span id="tradeCount"></span> ↗
+      </button>
+      <button id="platform"><kbd>P</kbd> Freight station →</button>
+      <div id="fleet" hidden></div>
+      <button id="unwatch" hidden>Return to Unit 07 &nbsp; Esc</button>
+    </aside>
+    <section id="express" hidden>
+      <div class="railcard"><small id="service"></small><strong id="destination"></strong><progress max="1" id="distance"></progress><span id="manifestRail"></span><span id="tradeRail"></span><span id="unitPower"></span></div>
+      <aside id="departures" hidden>
+        <div id="dispatchTabs"><button id="trainsTab">Departures</button><button id="jobsTab"><kbd>J</kbd> Freight jobs</button><button id="shopTab"><kbd>K</kbd> Parts</button></div>
+        <section id="shopPanel" hidden></section>
+        <div id="jobsPanel" hidden>
+          <div id="ordersTitle"></div>
+          <input id="jobSearch" type="search" placeholder="Find a delivery city" aria-label="Find a delivery city" />
+          <div id="jobList"></div>
+        </div>
+        <div id="trainsPanel">
+        <div id="orderStatus" hidden></div>
+        <select id="railGoal" aria-label="Plan a route"></select>
+        <div id="itinerary"></div>
+        <div id="connections"></div></div>
+      </aside>
+      <div class="railkeys"></div>
+    </section>
+    <section id="atlas" hidden>
+      <section id="cordPanel" hidden>
+        <header><span>UNIT 07 &nbsp; / &nbsp; HANDS</span><strong data-cord></strong><span data-cord></span><button id="cordAir" aria-pressed="false">B · Air jets</button><button id="cordAssist" data-cord></button><button id="closeCord">G · Close</button></header>
+        <footer><span><b>Left mouse</b> <em data-cord></em></span><span><b>Right mouse</b> <em data-cord></em></span>
+        <small>Drag a strand · Scroll to lift / lower · Click again to release · Space frees both hands</small></footer>
+      </section>
+      <div class="cityTitle">
+        <small id="districtType"></small>
+        <h1 id="regionName"></h1>
+        <span id="reserves"></span>
+        <div id="market"></div>
+        <div class="cityTabs"><button id="showRoster" aria-expanded="false">Robot roster ↓</button><button id="showLab" aria-expanded="false">Research ↓</button><button id="showEvolution" aria-expanded="false">Evolution ↓</button></div>
+        <section id="casualty" hidden></section>
+        <section id="responsePanel" hidden></section>
+        <button id="weatherTab" aria-expanded="false">Weather ↓</button>
+        <section id="weatherPanel" hidden></section>
+        <button id="myRig" hidden>Unit 07 · Mobility</button>
+        <section id="rigPanel" hidden></section>
+        <button id="watchField" hidden>Field trials</button>
+        <button id="showFlow" type="button">B · Flow</button>
+        <div id="flowKey" hidden>Cool · low rotation &nbsp; / &nbsp; Amber · high rotation</div>
+        <section id="fieldDetails" hidden></section>
+        <section id="lineage" hidden></section>
+        <section id="labPanel" hidden></section>
+        <section id="roster" hidden><div id="payroll"></div><div id="rosterRows"></div></section>
+      </div>
+      <div class="mapPanel">
+        <div class="atlasStats">
+          <div><strong id="atlasSites"></strong>Regions</div>
+          <div><strong id="atlasCities"></strong>Cities</div>
+          <div><strong id="atlasPop"></strong>Robots</div>
+        </div>
+        <canvas
+          id="worldMap"
+          width="510"
+          height="330"
+          aria-label="World atlas — click a settlement to visit"
+        ></canvas>
+        <div class="mapControls">
+          <button id="farther">−</button><button id="closer">+</button><button id="mapToggle">M · Map</button
+          ><button id="latest">Frontier</button>
+        </div>
+        <button id="sos" hidden>Rescue calls</button>
+        <div id="surveyNews"></div>
+        <button id="cityFreight"><kbd>T</kbd> Freight routes ↗</button>
+        <div class="cityNav">
+          <button id="prevCity" aria-label="Previous region">←</button
+          ><input id="index" aria-label="Region number" type="number" min="1" /><span id="regionCount"></span
+          ><button id="nextCity" aria-label="Next region">→</button>
+        </div>
+      </div>
+      <div class="cityFooter">
+        <div id="visitState"></div>
+        <div class="cityControls">
+          <button id="overview">Overview</button><button id="street"><kbd>C</kbd> Walk</button
+          ><button id="followUnit"><kbd>F</kbd> Follow robot</button
+          ><button id="openCord"><kbd>Y</kbd> Field rope</button><button id="returnBay">Esc · Home</button>
+        </div>
+        <small>WASD to move &nbsp; / &nbsp; Drag to look &nbsp; / &nbsp; Scroll to zoom</small>
+      </div>
+    </section>
+    <section id="freight" hidden>
+      <div class="lineTitle">
+        <div><small id="lineNumber"></small><b id="lineLive"></b></div>
+        <div class="endpoints">
+          <button id="lineFrom"></button><span>→</span><button id="lineTo"></button>
+        </div>
+        <div id="shipment"></div><div id="driverProfile"></div>
+      </div>
+      <aside class="freightPanel">
+        <div class="freightHead"><span id="liveLines"></span><button id="lineBack">Atlas ×</button></div>
+        <div class="freightFilters">
+          <button data-line-filter="all">All</button><button data-line-filter="road">Road</button
+          ><button data-line-filter="bridge">Bridge</button><button data-line-filter="rail">Rail</button
+          ><button data-line-filter="works">Works</button>
+        </div>
+        <div class="cityNav">
+          <button id="prevLine">←</button
+          ><label>Line <input id="lineIndex" aria-label="Freight line" type="number" min="1" /></label
+          ><button id="nextLine">→</button>
+        </div>
+        <h2 id="cargoDetail"></h2>
+        <div id="lineProgressTrack"><div id="lineProgress"></div></div>
+        <div id="cargoTime"></div><button id="joinLine" hidden>Plan from home station →</button>
+        <p id="tradeCause"></p>
+        <p id="tradeStock"></p>
+        <div class="lineSummary">
+          <div id="tradeNeed"></div>
+          <div id="freightSummary"></div>
+          <div id="tradeBalance"></div>
+        </div>
+        <div class="freightHead"><span>Replay</span><button id="resumeLine">Live ↗</button></div>
+        <div class="freightFilters">
+          <button id="replayWorks">Construction</button><button id="replayRoad">Hauler</button
+          ><button id="replayTrack">Tracks</button><button id="replayRail">Train</button>
+        </div>
+      </aside>
+      <div class="cityFooter">
+        <div class="cityControls">
+          <button data-line-camera="overview"><kbd>O</kbd> Overview</button>
+          <button data-line-camera="follow"><kbd>F</kbd> Track cargo</button>
+          <button id="cabLine" data-line-camera="cab"><kbd>V</kbd> Cab camera</button>
+          <button id="walkLine" data-line-camera="walk"><kbd>C</kbd> Walk</button>
+        </div>
+        <small>WASD to walk / Drag to look / Click a city to visit / Esc to atlas</small>
+      </div>
+    </section>
+    <section id="construction" hidden>
+      <div class="siteHead"><small>DISTRICT SURVEY</small><button id="exitBuild">ESC ×</button></div>
+      <strong id="projectTitle"></strong>
+      <p id="projectDetail"></p>
+      <div class="siteHead">
+        <button id="prevBuild">← Prev</button><button id="compare">Before</button
+        ><button id="nextBuild">Next →</button>
+      </div>
+    </section>
+    <footer>
+      <nav>
+        <button data-action="work"><kbd>E</kbd><span id="job">Salvage</span></button>
+        <button data-action="carry"><kbd>F</kbd><span id="load">Lift</span></button>
+        <button data-action="charge"><kbd>R</kbd>Charge</button>
+        <button data-action="walk"><kbd>X</kbd><span id="exit">Outside</span></button>
+        <button id="log"><kbd>M</kbd>Field log <small id="count"></small></button>
+      </nav>
+      <div class="compass"><b id="bearing">↑</b><span id="track"></span></div>
+      <div class="right">
+        <button id="cam" aria-label="Cycle camera" title="Camera (C)">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 7h4l2-3h6l2 3h4v13H3Z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+        </button>
+        <button id="sound" aria-label="Audio" title="Audio">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9h4l5-4v14l-5-4H3Z" />
+            <path id="waves" d="m16 10 5 5m0-5-5 5" />
+          </svg>
+        </button>
+        <button id="info" aria-label="Controls" title="Controls">?</button>
+      </div>
+    </footer>
+    <div id="msg"></div>
+    <dialog id="journal">
+      <button class="close" aria-label="Close report">×</button
+      ><small>REMNANT &nbsp; / &nbsp; SHIFT REPORT</small>
+      <section id="entries"></section>
+      <form method="dialog"><button>Return to district →</button></form>
+    </dialog>
+    <dialog id="help">
+      <button class="close">×</button><small>REMNANT / 07</small>
+      <h2>Free roam</h2>
+      <p>
+        The last human shift ended 83 years ago. Recover components from seven wrecks and restore six
+        facilities beyond the hangar. The fleet builds new structures and assembles workers from salvaged
+        parts. Walk south through the rear shutter once the assembly hall opens.
+      </p>
+      <p>
+        T · Freight routes / F · Track cargo / V · On board / C · Walk<br />N · World atlas / click a
+        settlement to visit<br />In the atlas use M for the map, C to walk and F to follow a worker. Central
+        roads lead to neighboring settlements.<br />B · Construction tour / arrows to browse<br />J · Last
+        shift report<br />V · Watch the fleet / Esc · Return<br />W A S D · Move &nbsp; / &nbsp; Shift ·
+        Run<br />C · External / shoulder / optical feed<br />Mouse · Look &nbsp; / &nbsp; Wheel · Zoom
+        externally<br />L · Capture mouse &nbsp; / &nbsp; Esc · Release or cancel<br />M · Field log and
+        inventory<br />E · Work at the nearest available site<br />Q · Magnetic pulse and shard scanner &nbsp;
+        / &nbsp; X · Travel through the gate<br />R · Recharge &nbsp; / &nbsp; F · Lift or place cargo<br />G
+        · Deliver cargo to the opposite pad<br />Y · Field rope / Tab · Cycle nearby targets / E · Tie ends / Z · Reel in / X · Feed / F · Lock length / R · Untie
+      </p>
+      <p>
+        Choose a site in the field log to navigate there. Use movement keys to interrupt travel. Set down
+        cargo before starting another job.
+      </p>
+    </dialog>
+    <dialog id="book">
+      <button class="close">×</button><small>REMNANT &nbsp; / &nbsp; DISTRICT 04–06</small>
+      <h2>Field log</h2>
+      <p id="inventory"></p>
+      <div id="sites"></div>
+      <div id="archive"></div>
+      <button data-action="deliver" onclick="this.closest('dialog').close()">G &nbsp; Deliver cargo</button>
+    </dialog>
+    <div id="loader">REMNANT <i></i></div>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

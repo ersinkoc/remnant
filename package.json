@@ -1,0 +1,42 @@
+{
+  "name": "remnant",
+  "version": "1.0.0",
+  "description": "Remnant • Autonomous robot cities in Three.js",
+  "scripts": {
+    "test:rigging":"node turn-test.mjs && node rig-test.mjs && node rig-view-test.mjs",
+    "test": "node test.mjs && node crew-test.mjs",
+    "test:freight":"node trade-test.mjs && node freight-test.mjs",
+    "test:frontier":"node frontier-test.mjs && node atlas-test.mjs",
+    "test:travel":"node travel-test.mjs",
+    "test:careers": "node career-test.mjs",
+    "test:evolution":"node evolution-test.mjs && node field-test.mjs",
+    "test:mobility":"node mobility-test.mjs",
+    "test:traffic":"node traffic-test.mjs && node clearance-test.mjs",
+    "test:dynamics":"node dynamics-test.mjs && node clearance-test.mjs && node mobility-test.mjs",
+    "test:wash":"node wash-test.mjs && node mobility-test.mjs --wash",
+    "test:fluid":"node fluid-test.mjs && node flow-view-test.mjs",
+    "test:player-rescue":"node player-rescue-test.mjs && node player-rescue-view-test.mjs",
+    "test:cord":"node cord-test.mjs && node cord-view-test.mjs && node cord-view-test.mjs --air",
+    "test:snag":"node snag-test.mjs && node snag-view-test.mjs && node snag-view-test.mjs --storm",
+    "test:ragdoll":"node ragdoll-test.mjs",
+    "test:rescue":"node ragdoll-test.mjs && node rescue-test.mjs && node rescue-view-test.mjs",
+    "test:weather":"node weather-test.mjs && node weather-view-test.mjs",
+    "test:frames": "node frame-test.mjs",
+    "test:crew": "node crew-test.mjs",
+    "test:colony": "node colony-test.mjs",
+    "test:world": "node world-test.mjs",
+    "world": "node world.mjs",
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "vite": "^8.4.6"
+  }
+}
