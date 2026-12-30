@@ -1,3 +1,4 @@
+import { handwork } from './handwork.js'
 import { fieldLine, tree, makeTargets } from './world-line.js'
 import { localWeather } from './weather.js'
 import { FlowScene } from './wash.js'
@@ -13,22 +14,7 @@ import { navigation } from './navigation.js'
 import { pads, dock } from './district.js'
 import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
-import {
-  V,
-  group,
-  box,
-  black,
-  yellow,
-  iron,
-  steel,
-  label,
-  shade,
-  batch,
-  sides,
-  pi,
-  glow,
-  cyan,
-} from './parts.js'
+import { V, group, box, black, yellow, iron, steel, label, shade, batch, sides, pi, cyan } from './parts.js'
 import { groundDrive } from './locomotion.js'
 import { pivot, pose, batteryLights } from './robot.js'
 const $ = (q) => document.querySelector(q),
@@ -126,7 +112,8 @@ export async function game(scene, bot, field, actual, controls) {
   const fleet = crew(scene, bot, solids, R, world, fx)
   const tether = fieldLine(scene, bot)
   function ropeTool() {
-    if (!unlocked() || holding || mode || fleet.watching) return say('Finish current action before rigging')
+    if (!unlocked() || holding || work.load || work.active || mode || fleet.watching)
+      return say('Finish current action before rigging')
     tether.toggle(!tether.active)
   }
   $('#equipLine').onclick = ropeTool
@@ -190,10 +177,6 @@ export async function game(scene, bot, field, actual, controls) {
     action('rail')
   }
   let blocked = 0
-  const arc = glow(root, 0, 1, 0.49, 1.36, 0x42ffff, 0.59)
-  arc.visible = false
-  const sparks = []
-  for (let i = 0; i < 32; i++) sparks.push(box(scene, i % 2 ? cyan : yellow, 0, -1, 0, 0.009, 0.038, 0.009))
   function say(str, d = 2.5) {
     $('#msg').textContent = str
     notice = d
@@ -205,7 +188,6 @@ export async function game(scene, bot, field, actual, controls) {
   let trackYaw = 0,
     trackPitch = 0,
     cargoYaw = pi,
-    selected = null,
     stock = new Map(),
     plates = 0,
     view = 0,
@@ -216,63 +198,125 @@ export async function game(scene, bot, field, actual, controls) {
     autoCam = false,
     velocity = V(),
     turnRate = 0
-  let partStart = null,
-    partObj = null,
-    home = true
+  let home = true,
+    pin = null,
+    scanTime = 0,
+    placed = null
+  const armor = [null, null, null]
+  const work = handwork({
+    bot,
+    scene,
+    camera: actual,
+    fx,
+    commit: completeDrag,
+    exit() {
+      actual.near = 0.045
+      controls.enabled = !view
+      keys.clear()
+    },
+  })
+  const inReach = (s) => s && pos.y < 0.01 && s.point.distanceTo(pos) <= 1.05 && pos.z >= s.point.z - 0.18
+  function saveWork() {
+    queueMicrotask(() => update.checkpoint?.())
+  }
+  function nextStored() {
+    const source = stock.values().next().value
+    if (source && !work.load && !placed && !holding) work.carry(source, 3)
+  }
+  function completeDrag(s, piece, type, index, recycle) {
+    let pay = 1
+    pin = null
+    if (type === 'remove') {
+      plates++
+      if (recycle) drop(piece, index === 2 ? 1 : -1)
+      else say('Plate held  /  E to fit  ·  F to discard')
+    } else if (type === 'extract') {
+      if (s.id) {
+        stock.set(s.id, s)
+        say(s.part + ' in hand  /  Walk to ' + sites[6 + s.id].name)
+      }
+    } else if (type === 'fit') {
+      if (index === 3) {
+        boost = true
+        power.adjust(18)
+        say('Power cell fitted  /  Energy use reduced 39%')
+      } else {
+        const previous = armor[index]
+        if (previous != null) drop(sites[previous].parts[index], index === 1 ? -1 : 1)
+        armor[index] = s.id
+        say('Armor fitted  /  ' + armor.filter((id) => id != null).length + ' of 3 mounts equipped')
+      }
+    } else if (type === 'install') {
+      stock.delete(s.id)
+    } else if (type === 'close') {
+      s.status.material = cyan
+      s.lamp.material.color.set(0x33e8ff)
+      pay = 3
+      say(s.steps[3] + '  +3 cr')
+      nextStored()
+    }
+    fleet.frontier.exchange.fieldPay += pay
+    saveWork()
+  }
+  function setDown() {
+    const landing = work.hand.clone().applyQuaternion(root.quaternion).add(pos)
+    if (!nav.allowed(landing.x, landing.z, 0.2)) return say('Turn toward clear ground first')
+    const part = work.release()
+    if (part.index < 3) {
+      drop(part.object, 0)
+      nextStored()
+    } else {
+      placed = part
+      part.object.position.y = 0.155
+      say(part.name + ' set down  /  Click nearby to pick up')
+    }
+    saveWork()
+  }
+  function inspect() {
+    if (mode || holding || bot.fall || tether.active || fleet.watching || tour.watching)
+      return say('Free your hands first')
+    if (pos.y > 0.01) return say('Land before handling parts')
+    if (placed) {
+      if (pos.distanceTo(placed.object.position) > 1.45) return say('Walk to the marked module')
+      work.carry(placed.source, placed.index)
+      placed = null
+      fx.latch()
+      saveWork()
+      return
+    }
+    const site = objective()
+    if (!site) return say('All systems restored')
+    if (!inReach(site) && work.load?.source.id !== 0 && !(work.load?.index < 3))
+      return say('Walk to the front of ' + site.name + ' with WASD')
+    if (!site.parts && site.level < 2 && work.load?.source.id !== site.id)
+      return say('Bring the ' + site.part + ' first')
+    keys.clear()
+    velocity.setScalar(0)
+    controls.enabled = false
+    scanTime = 0
+    work.open(site)
+  }
   const title = (s) =>
     s.parts
-      ? ['Remove front guard', 'Strip left pauldron', 'Strip right pauldron', 'Recover ' + s.part][s.level]
+      ? s.level === 3
+        ? 'Recover ' + s.part
+        : 'Remove armor · ' + (3 - s.level) + ' left'
       : s.steps[s.level]
   const complete = (s) => s.level === (s.parts ? 4 : 3)
-  const ready = (s) => !complete(s) && (s.parts || s.level !== 1 || stock.has(s.id))
-  // Complete a salvage / installation pair before recommending the next one.
-  // Walking up to another available site always takes priority.
+  const ready = (s) => !complete(s) && (s.parts || s.level === 2 || stock.has(s.id))
   function objective() {
-    const local = sites
-      .filter(ready)
-      .sort((a, b) => a.point.distanceToSquared(pos) - b.point.distanceToSquared(pos))[0]
-    if (
-      local &&
-      pos.distanceTo(local.point) < 1.65 &&
-      (local.parts || local.level === 2 || stock.has(local.id))
-    )
-      return local
+    const source = work.load?.source || placed?.source
+    if (source) return source.id && source.level === 4 ? sites[6 + source.id] : source
+    const nearby = sites.find((s) => ready(s) && inReach(s))
+    if (nearby) return nearby
+    if (pin && ready(pin)) return pin
     if (!complete(sites[0])) return sites[0]
     const machines = sites.slice(7).filter((s) => !complete(s))
-    const next = machines.find((s) => s.level === 2 || stock.has(s.id)) || machines[0]
-    return next && (next.level === 2 || stock.has(next.id) ? next : sites[next.id])
+    const next = machines.find(ready) || machines[0]
+    return next && (ready(next) ? next : sites[next.id])
   }
-  let assisted = false,
-    timing = '',
-    chain = 0,
-    best = 0,
-    hits = 0,
-    scanTime = 0
-  const working = () => stage === 'strip' || stage === 'repair'
-  const duration = () =>
-    stage === 'repair' ? 3.19 : selected?.level === 1 || selected?.level === 2 ? 2.16 : 2.68
-  function syncCut() {
-    if (!working() || timing || bot.fall || !unlocked()) return
-    const ratio = time / duration()
-    if (ratio >= 0.27 && ratio <= 0.55) {
-      timing = 'hit'
-      hits++
-      best = Math.max(best, ++chain)
-      power.adjust(5)
-      fleet.frontier.exchange.fieldPay += chain % 4 === 0 ? 2 : 1
-      tone(540, 1150, 0.22)
-    } else {
-      timing = ratio < 0.27 ? 'early' : 'late'
-      chain = 0
-      tone(204, 105, 0.15)
-    }
-  }
-  function finishCut() {
-    if (!timing) chain = 0
-    timing = ''
-  }
-  $('#syncCut').onclick = syncCut
   $('#startTask').onclick = () => {
+    if (work.load || placed) return inspect()
     if (!holding && energy >= 10 && !objective() && !rail.ready()) return $('#openAtlas').click()
     action(holding ? 'deliver' : energy < 10 ? 'charge' : objective() ? 'work' : 'rail')
   }
@@ -287,10 +331,6 @@ export async function game(scene, bot, field, actual, controls) {
       'startTask',
       'moveHint',
       'waypoint',
-      'syncCut',
-      'syncTitle',
-      'syncPrompt',
-      'timingBar',
     ].map((id) => [id, $('#' + id)]),
   )
   const rewards = [
@@ -308,29 +348,12 @@ export async function game(scene, bot, field, actual, controls) {
   function updateGuide(site) {
     const hidden =
       rail.active || regions.active || tour.watching || fleet.watching || tether.active || !!bot.fall
-    const busy = working()
-    ui.guide.hidden = hidden || busy
-    ui.syncCut.hidden = hidden || !busy
+    ui.guide.hidden = hidden || work.active
     ui.waypoint.hidden = true
-    if (hidden) return
-    if (busy) {
-      const f = clamp(time / duration())
-      ui.syncCut.dataset.result = timing
-      textOf(ui.syncTitle, title(site) + '   /   ' + (site.level + 1) + ' of ' + (site.parts ? 4 : 3))
-      ui.timingBar.firstElementChild.style.left = 100 * f + '%'
-      textOf(
-        ui.syncPrompt,
-        timing === 'hit'
-          ? 'Perfect  ×' + chain + '   ·   +5 Wh   ·   +' + (chain % 4 === 0 ? 2 : 1) + ' cr'
-          : timing
-            ? 'Too ' + timing + '   ·   Auto cycle'
-            : 'Space or click in green   ·   +5 Wh & 1 cr',
-      )
-      return
-    }
-    const low = energy < 10 && !holding && !mode && scanTime <= 0
+    if (hidden || work.active) return
+    const low = !work.load && !placed && energy < 10 && !holding && !mode && scanTime <= 0
     const shard =
-      scanTime > 0 && !mode && !holding && !low
+      scanTime > 0 && !work.load && !placed && !mode && !holding && !low
         ? incident.logs
             .filter((l) => !l.taken)
             .sort((a, b) => a.o.position.distanceToSquared(pos) - b.o.position.distanceToSquared(pos))[0]
@@ -351,7 +374,34 @@ export async function game(scene, bot, field, actual, controls) {
         : rewards[site.id] + '.'
       : 'Visit the station to take freight jobs.'
     let key = 'E',
-      cta = 'Navigate & ' + (site?.parts ? 'salvage' : 'repair')
+      cta = 'Inspect nearby'
+    if (site && !mode && !holding) {
+      if (placed) {
+        goal = placed.object.position
+        label = placed.name
+        name = 'Recover ' + label
+        detail = 'Walk to the module and click its marker.'
+        cta = 'Pick up'
+      } else if (work.load?.index < 3) {
+        goal = null
+        name = 'Carrying ' + work.load.name.toLowerCase()
+        detail = 'Fit this plate on your chassis or press F to discard it.'
+        cta = 'Open armor mount'
+      } else if (work.load?.source.id === 0) {
+        goal = null
+        name = 'Fit the power cell'
+        detail = 'Open the chest mount and drag the cell into place.'
+        cta = 'Open chest mount'
+      } else if (inReach(site)) {
+        detail = site.parts
+          ? 'Drag each plate off the wreck, then pull out the module.'
+          : 'Lift the panel, fit the module and latch the housing.'
+        cta = site.parts ? 'Inspect wreck' : 'Inspect housing'
+      } else if (work.load) {
+        name = 'Carry ' + work.load.name.toLowerCase()
+        detail = 'Walk to the front of ' + site.name + '. F sets the module down.'
+      } else detail = 'Walk to the front with WASD. ' + detail
+    }
     if (mode === 'charge' || low) {
       id = low ? 'LOW POWER' : 'POWER BAY'
       name = stage === 'power' ? 'Charging ' + Math.ceil(energy) + '%' : 'Recharge at the dock'
@@ -400,7 +450,11 @@ export async function game(scene, bot, field, actual, controls) {
     if (mode)
       ui.missionProgress.firstElementChild.style.width =
         (mode === 'charge' && stage === 'power' ? energy : 100 / (1 + distance * 0.25)) + '%'
-    ui.startTask.hidden = !!mode || !!shard
+    ui.startTask.hidden =
+      !!mode ||
+      !!shard ||
+      (key === 'E' &&
+        (placed ? distance > 1.43 : !inReach(site) && work.load?.source.id !== 0 && !(work.load?.index < 3)))
     textOf(ui.startTask.firstElementChild, key)
     textOf(ui.startTask.lastElementChild, cta)
     textOf(
@@ -413,18 +467,64 @@ export async function game(scene, bot, field, actual, controls) {
             ? 'R recharge   ·   Q locate power'
             : 'WASD move   ·   Shift run   ·   Q scan',
     )
-    if (!goal || distance < (holding ? 0.48 : 1.1) || stage === 'lift' || stage === 'lower') return
-    const point = V(goal.x, shard || holding ? 0.65 : 2.05, goal.z).project(actual)
+    if (!goal || (holding && distance < 0.48) || stage === 'lift' || stage === 'lower') return
+    const point = V(goal.x, placed || shard || holding ? 0.65 : 2.05, goal.z).project(actual)
     const behind = point.z > 1 || point.z < -1
     const x = behind ? (point.x > 0 ? 5 : 95) : T.MathUtils.clamp(50 + point.x * 50, 6, 94)
     const offscreen = behind || Math.abs(point.x) > 0.88
     const y = offscreen ? 60 : T.MathUtils.clamp(50 - point.y * 50, 17, 75)
     ui.waypoint.hidden = false
+    ui.waypoint.classList.toggle(
+      'near',
+      !mode && !shard && !low && (placed ? distance < 1.43 : inReach(site)),
+    )
     ui.waypoint.style.left = x + '%'
     ui.waypoint.style.top = y + '%'
     ui.waypoint.dataset.shard = !!shard
     textOf(ui.waypoint.lastElementChild, offscreen ? (x < 50 ? '← ' + label : label + ' →') : label)
   }
+  ui.waypoint.onclick = () => {
+    if (ui.waypoint.classList.contains('near')) inspect()
+  }
+  // Clicking the visible hardware also opens inspection in free camera mode.
+  const pickRay = new T.Raycaster()
+  canvas.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (
+        e.button !== 0 ||
+        !unlocked() ||
+        work.active ||
+        mode ||
+        bot.fall ||
+        holding ||
+        tether.active ||
+        fleet.watching ||
+        tour.watching
+      )
+        return
+      const site = objective()
+      if (!placed && (!inReach(site) || work.load?.index < 3)) return
+      const meshes = placed
+        ? [placed.object]
+        : site.parts
+          ? site.parts.filter((o) => !o.userData.removed)
+          : [site.cover]
+      const rect = canvas.getBoundingClientRect()
+      const pointer = document.pointerLockElement
+        ? { x: 0, y: 0 }
+        : {
+            x: ((e.clientX - rect.left) * 2) / rect.width - 1,
+            y: 1 - ((e.clientY - rect.top) * 2) / rect.height,
+          }
+      pickRay.setFromCamera(pointer, actual)
+      for (const node of meshes) node.updateWorldMatrix(true, true)
+      if (!pickRay.intersectObjects(meshes, true).length) return
+      e.stopImmediatePropagation()
+      inspect()
+    },
+    true,
+  )
   function manifest() {
     $('#inventory').textContent =
       fleet.frontier.exchange.wallet +
@@ -433,11 +533,7 @@ export async function game(scene, bot, field, actual, controls) {
       ' plates  /  ' +
       ([...stock.values()].map((s) => s.part).join(' · ') || 'No loose modules')
     $('#archive').textContent =
-      'Precision hits ' +
-      hits +
-      ' · Best streak ' +
-      best +
-      '  /  Memory shards  /  ' +
+      'Memory shards  /  ' +
       incident.logs.filter((l) => l.taken).length +
       ' of 8.  Pulse with Q, then walk over the blue markers.'
     for (const l of incident.logs)
@@ -466,7 +562,9 @@ export async function game(scene, bot, field, actual, controls) {
         '</b>'
       b.onclick = () => {
         book.close()
-        action('work', s)
+        pin = s
+        scanTime = 0
+        say(s.name + ' marked  /  Walk there with WASD')
       }
       $('#sites').append(b)
     }
@@ -488,7 +586,7 @@ export async function game(scene, bot, field, actual, controls) {
     stage = s
     time = 0
     tone(170, 58, 0.28, 0.035, 'triangle')
-    if (['strip', 'lower', 'lift', 'power', 'repair'].includes(s) && !view) {
+    if (['lower', 'lift', 'power'].includes(s) && !view) {
       autoCam = true
       transition = 1
     }
@@ -507,9 +605,7 @@ export async function game(scene, bot, field, actual, controls) {
     turnRate = 0
     velocity.setScalar(0)
     next('')
-    timing = ''
     say(message)
-    selected = null
     route = []
     document.querySelectorAll('nav button').forEach((b) => b.classList.remove('active'))
   }
@@ -529,12 +625,18 @@ export async function game(scene, bot, field, actual, controls) {
     }
     next('go')
   }
-  function action(a, site) {
-    if (rail.active || bot.fall) return
+  function action(a) {
+    if (rail.active || bot.fall || work.active) return
+    if (a === 'work') return inspect()
+    if (work.load) {
+      if (a === 'carry') return setDown()
+      return say('Set down the part with F first')
+    }
+    if (placed && (a === 'carry' || a === 'deliver')) return say('Retrieve the marked module first')
     if (tether.active) tether.toggle(false)
     if (pos.y > 0.01) return say('Land before interacting · Ctrl')
     if (a === 'rail' && !rail.ready()) return say('No active railway yet · waiting for a trade route')
-    if (site || a !== 'charge' || energy >= 19) fleet.leave()
+    if (a !== 'charge' || energy >= 19) fleet.leave()
     if (mode) {
       if (a === 'charge' && stage === 'power' && energy > 18 && time > 1.26) {
         next('release')
@@ -563,12 +665,6 @@ export async function game(scene, bot, field, actual, controls) {
       }
     }
     if (a === 'charge' && energy >= 99.96) return say('Battery full')
-    if (a === 'work') {
-      assisted = !site
-      selected = site || objective()
-      if (!selected) return say('All systems restored')
-      if (!ready(selected)) return say('Missing module')
-    }
     if (a === 'walk') home = pos.z > -8
     cam = 1
     mode = a
@@ -578,10 +674,6 @@ export async function game(scene, bot, field, actual, controls) {
     if (a === 'charge') {
       go(dock, -0.23)
       say('Backing into charging bay')
-    }
-    if (a === 'work') {
-      go(selected.point, pi)
-      if (selected) say(selected.name + '  /  ' + title(selected))
     }
     if (a === 'rail') {
       go(liftPoint, pi)
@@ -648,10 +740,10 @@ export async function game(scene, bot, field, actual, controls) {
   }
   document.addEventListener('keydown', (e) => {
     if (!unlocked() || e.repeat || bot.fall) return
-    if (e.code === 'Space' && working()) {
+    if (work.active) {
       e.preventDefault()
-      syncCut()
-      return
+      if (e.code === 'Escape' || e.code === 'KeyE' || movement.includes(e.code)) work.close()
+      if (!movement.includes(e.code)) return
     }
     if (e.code === 'KeyY') {
       ropeTool()
@@ -729,7 +821,7 @@ export async function game(scene, bot, field, actual, controls) {
     if (!rail.active && view && e.button === 0 && !document.pointerLockElement) canvas.requestPointerLock?.()
   })
   document.addEventListener('mousemove', (e) => {
-    if (!unlocked() || (!document.pointerLockElement && !e.buttons)) return
+    if (work.active || !unlocked() || (!document.pointerLockElement && !e.buttons)) return
     if (!view && !document.pointerLockElement) return
     az -= e.movementX * 0.0032
     pitch = T.MathUtils.clamp(pitch + e.movementY * 0.003, -0.94, 1.08)
@@ -745,7 +837,7 @@ export async function game(scene, bot, field, actual, controls) {
   function frame(dt) {
     const fwd = V(Math.sin(az), 0, Math.cos(az)),
       right = V(-fwd.z, 0, fwd.x)
-    const tight = ['strip', 'power', 'repair', 'lift', 'lower', 'release'].includes(stage)
+    const tight = ['power', 'lift', 'lower', 'release'].includes(stage)
     if (view) {
       if (mode) az += angle(root.rotation.y - az) * (1 - Math.exp(-dt * 5))
       const dir = fwd.clone().multiplyScalar(Math.cos(pitch))
@@ -801,6 +893,14 @@ export async function game(scene, bot, field, actual, controls) {
       camera.position.y = Math.max(0.25, camera.position.y)
       controls.update()
       nav.clip(camera, controls.target, actual)
+      // When a wall is directly behind the player, raise the clipped view
+      // along the same bearing instead of looking through the backpack.
+      const clearance = actual.position.distanceTo(controls.target)
+      if (clearance < 2.6 && camera.position.distanceTo(controls.target) > clearance + 0.01) {
+        actual.position.y += Math.sqrt(2.6 ** 2 - clearance ** 2)
+        actual.lookAt(controls.target)
+        actual.updateMatrixWorld()
+      }
       if (tight || holding || bot.fall) {
         const distance = Math.max(0.4, actual.position.distanceTo(controls.target))
         actual.fov = T.MathUtils.clamp((2 * Math.atan(1.47 / distance) * 180) / Math.PI, 41, 76)
@@ -878,7 +978,6 @@ export async function game(scene, bot, field, actual, controls) {
           fleet.leave()
           rail.start()
         } else if (mode === 'walk') end(pos.z < -8 ? 'Rail yard' : 'Service bay')
-        else if (mode === 'work') next(selected.parts ? 'strip' : 'repair')
         else if (mode === 'charge') next('power')
         else next(holding ? 'lower' : 'lift')
       }
@@ -960,49 +1059,6 @@ export async function game(scene, bot, field, actual, controls) {
     return clamp((dist + 0.128 * Math.abs(angle(root.rotation.y - rot))) / Math.max(0.0001, dt * 1.52))
   }
 
-  const tool = group(root)
-  const tip = box(tool, steel, 0, 0, 0, 0.033, 0.036, 1)
-  const spark = V()
-  function cut(start, end, t) {
-    tool.visible = true
-    tool.position.lerpVectors(start, end, 0.5)
-    tool.quaternion.setFromUnitVectors(V(0, 0, 1), end.clone().sub(start).normalize())
-    tip.scale.z = start.distanceTo(end)
-    arc.visible = true
-    arc.position.copy(end)
-    arc.material.opacity = 0.27 + 0.38 * Math.random()
-    spark.copy(end).applyQuaternion(root.quaternion).add(pos)
-    for (let [i, o] of sparks.entries()) {
-      let a = (t + i * 0.019) % 0.4
-      o.position.copy(spark).add(V(Math.sin(i * 28) * a * 1.17, a * (i % 4) - 5 * a * a, a * 0.69))
-      o.rotation.z = i
-    }
-    if (Math.random() < 0.22) tone(1600, 122, 0.069, 0.023, 'sawtooth')
-  }
-  function finishRepair(s) {
-    if (s.level === 1) {
-      const source = stock.get(s.id)
-      stock.delete(s.id)
-      const core = source.parts[3]
-      scene.add(core)
-      core.visible = true
-      core.position.copy(s.point).add(V(0, 1.08, -0.703))
-      core.rotation.set(0, 0, 0)
-    }
-    finishCut()
-    s.level++
-    if (assisted && ready(s)) {
-      time = 0
-      fx.latch()
-      queueMicrotask(() => update.checkpoint?.())
-      return
-    }
-    if (s.level === 3) {
-      s.status.material = cyan
-      s.lamp.material.color.set(0x33e8ff)
-      end(s.steps[3])
-    } else end(s.level === 1 ? 'Housing unlocked. Fit ' + s.part : s.part + ' seated. Start ' + s.name)
-  }
   function update(dt, t) {
     if (!unlocked()) keys.clear()
     fleet.update(
@@ -1021,8 +1077,7 @@ export async function game(scene, bot, field, actual, controls) {
       return
     }
     scanTime = Math.max(0, scanTime - dt)
-    time +=
-      dt * (working() ? (timing === 'hit' ? 2.35 : 1.24) : stage === 'lift' || stage === 'lower' ? 1.12 : 1)
+    time += dt * (stage === 'lift' || stage === 'lower' ? 1.12 : 1)
     notice -= dt
     if (notice <= 0) $('#msg').textContent = ''
     const network = fleet.frontier.evolution.field
@@ -1044,7 +1099,8 @@ export async function game(scene, bot, field, actual, controls) {
       velocity.setScalar(0)
       say(bot.fall.s.control?.phase || 'Balance lost', 0.2)
     }
-    let speed = bot.fall ? 0 : move(dt)
+    if (work.active && (bot.fall || regions.active || fleet.watching || tour.watching)) work.close()
+    let speed = bot.fall || work.active ? 0 : move(dt)
     if (pos.y > 0.01) {
       speed = 0
       say('Flight · ' + Math.round(network.loadout.charge) + '% · Ctrl to land', 0.2)
@@ -1056,9 +1112,6 @@ export async function game(scene, bot, field, actual, controls) {
       u = time,
       look = null
     const carried = V(0, 1.126 + 0.012 * walk * Math.sin(phase * 2), 0.653)
-    arc.visible = false
-    tool.visible = false
-    for (const o of sparks) o.position.y = -1
     if (stage === 'power' || stage === 'release') {
       let k = stage === 'power' ? ease(u / 1.26) : 1 - ease(u / 1.14)
       field.connect(k, energy, t)
@@ -1085,112 +1138,10 @@ export async function game(scene, bot, field, actual, controls) {
             (walk *
               (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 0.145 : 0.105) *
               (bot.frame?.layout.efficiency ?? 1) +
-              (working() ? 0.11 : 0) +
-              (holding ? 0.035 : 0)) *
+              (work.dragging ? 0.11 : 0) +
+              (holding || work.load ? 0.035 : 0)) *
             (boost ? 0.61 : 1),
       )
-    }
-    if (stage === 'strip') {
-      const s = selected,
-        n = s.level,
-        piece = s.parts[n],
-        side = n === 1 ? 1 : n === 2 ? -1 : 0
-      const a = side ? 2.16 : 2.68
-      if (partObj !== piece) {
-        partObj = piece
-        partStart = piece.getWorldPosition(V()).sub(pos).applyQuaternion(root.quaternion.clone().invert())
-      }
-      const pull = ease((u - 1.08) / 0.91),
-        reach = ease(u / 0.84),
-        release = ease((u - a + 0.58) / 0.58)
-      grip = reach * (1 - release)
-      bend = (side ? 0.36 : 0.655) * grip
-      let local = partStart.clone()
-      look = partStart
-      if (side) {
-        const wrist = V(side * 0.468, 1.21, 0.652)
-        target = (i) => (i === side ? wrist : V(i * 0.467, 0.987, 0.155))
-        if (u > 0.81 && u < 1.089) cut(wrist.clone().add(V(0, 0, 0.09)), partStart, t)
-        if (u >= 1.08 && !piece.userData.removed) {
-          fx.latch()
-          piece.userData.removed = true
-          drop(piece, -side)
-          plates++
-        }
-      } else {
-        local.lerp(V(0, 1.13, 0.53), pull)
-        target = (i) => local.clone().add(V(i * (n ? 0.185 : 0.221), 0.013, -0.106))
-        if (u > 0.82 && u < 1.08) cut(target(1), local.clone().add(V(0.137, 0.08, -0.045)), t)
-        if (u >= 1.08 && !piece.userData.removed) {
-          scene.attach(piece)
-          piece.position.copy(local).applyQuaternion(root.quaternion).add(pos)
-          if (u >= 1.99) {
-            piece.userData.removed = true
-            if (n === 0) {
-              drop(piece, -1)
-              plates++
-            } else if (!s.id) {
-              boost = true
-              bot.body.add(piece)
-              piece.position.set(0, 0.162, 0.302)
-              piece.rotation.set(0, 0, 0)
-              power.adjust(18)
-            } else {
-              piece.visible = false
-              stock.set(s.id, s)
-            }
-          }
-        }
-      }
-      say(s.name + '  /  ' + (n + 1) + ' of 4  ·  ' + title(s), 0.22)
-      if (u >= a) {
-        finishCut()
-        s.level++
-        queueMicrotask(() => update.checkpoint?.())
-        partObj = null
-        if (s.level < 4) {
-          time = 0
-          tone(320, 130, 0.18)
-        } else
-          end(
-            s.id
-              ? s.part + ' recovered  ·  ' + plates + ' plates'
-              : 'Power cell fitted. Energy use reduced 39%.',
-          )
-      }
-    }
-    if (stage === 'repair') {
-      let s = selected,
-        k = s.level,
-        q = ease((u - 0.92) / 1.52)
-      grip = ease(u / 0.89) * (1 - ease((u - 2.52) / 0.67))
-      bend = 0.57 * grip
-      look = V(0, 1.12, 0.71)
-      const spot = V(0, 1.08, 0.713)
-      if (k === 0) {
-        s.cover.position.y = 1.06 + 0.69 * q
-        spot.y += 0.46 * q
-      }
-      if (k === 1) {
-        let part = stock.get(s.id).parts[3]
-        spot.z = 0.49 + 0.218 * q
-        if (u > 0.63) {
-          part.visible = true
-          part.rotation.set(0, 0, 0)
-          part.position.copy(spot).applyQuaternion(root.quaternion).add(pos)
-        }
-      }
-      if (k === 2) {
-        spot.y = 1.43
-        spot.x = 0.06 * Math.sin(q * pi)
-        spot.z = 0.773
-        bend = 0.18 * grip
-      }
-      target = (i) => spot.clone().add(V(i * (k === 0 ? 0.261 : 0.189), 0.01, -0.121))
-      if (k === 1 && u > 1.88 && u < 2.41) cut(target(1), spot, t)
-      if (k === 2 && q > 0.5) s.status.material = cyan
-      say(s.name + '  /  ' + title(s), 0.3)
-      if (u > 3.19) finishRepair(s)
     }
     if (stage === 'lift' || stage === 'lower') {
       const lift = stage === 'lift',
@@ -1280,15 +1231,34 @@ export async function game(scene, bot, field, actual, controls) {
     shadow.position.set(crate.position.x, 0.014, crate.position.z)
     shadow.material.opacity = Math.max(0.2, 1.1 - crate.position.y)
     bot.crate = holding ? { center: carried, half: 0.225, top: 0.225 } : null
+    if (work.load && !bot.fall) {
+      bot.crate = { center: work.hand, half: 0.16, top: 0.16 }
+      target = (i) =>
+        work.self
+          ? i === (work.load.index === 2 ? -1 : 1)
+            ? work.wrist()
+            : V(i * 0.45, 0.98, 0.15)
+          : work.hand.clone().add(V(i * (work.load.index === 0 ? 0.21 : 0.165), 0, -0.085))
+      grip = 1
+    }
     if (tether.held) {
       target = (i) => V(0.37 * i, 1, 0.54)
       grip = 1
     }
     const fitted = fleet.frontier.exchange.fitted
-    bot.mass = 64 + 2 * fitted.arms + 2.5 * fitted.battery + 1.5 * fitted.drive
+    bot.mass =
+      64 +
+      armor.filter((id) => id != null).length * 0.8 +
+      2 * fitted.arms +
+      2.5 * fitted.battery +
+      1.5 * fitted.drive
     const down = !!bot.fall
     pose(bot, t, phase, walk, bend, target, grip, dt)
-    if (!down && bot.fall) fx.impact(2)
+    if (!down && bot.fall) {
+      work.close()
+      if (work.load) setDown()
+      fx.impact(2)
+    }
     if (down && !bot.fall) {
       const offset = bot.body.position.clone().applyQuaternion(root.quaternion)
       const next = pos.clone().add(V(offset.x, 0, offset.z))
@@ -1318,7 +1288,7 @@ export async function game(scene, bot, field, actual, controls) {
       bot.head.rotation.x = trackPitch
     }
     field.update(t, wash.weather)
-    incident.tick(t, pos, online, fx, say, !mode && !bot.fall && !regions.active, power)
+    incident.tick(t, pos, online, fx, say, !mode && !work.active && !bot.fall && !regions.active, power)
     fx.update({
       walk,
       held: holding,
@@ -1327,7 +1297,7 @@ export async function game(scene, bot, field, actual, controls) {
       u,
       out: pos.z < -8,
       rain: (wash.weather ? wash.weather.rain > 1 : t % 85 > 52) && pos.z < -8,
-      cut: tool.visible,
+      cut: work.dragging,
       spin: turnRate,
       dt,
     })
@@ -1347,9 +1317,15 @@ export async function game(scene, bot, field, actual, controls) {
                   : '#ffbc49'
               : '#ffffff41'),
       )
-    const s = selected || objective()
-    $('#job').textContent = s ? (s.parts ? 'Salvage' : 'Service') : 'Restored'
-    $('#load').textContent = holding ? 'Set down' : 'Lift'
+    const s = objective()
+    $('#job').textContent = placed
+      ? 'Pick up'
+      : work.load?.index < 3
+        ? 'Fit armor'
+        : s
+          ? 'Inspect'
+          : 'Restored'
+    $('#load').textContent = holding || work.load ? 'Set down' : 'Lift'
     $('#exit').textContent = pos.z < -8 ? 'Hangar' : 'Outside'
     $('.place').textContent =
       pos.z > 7
@@ -1367,7 +1343,8 @@ export async function game(scene, bot, field, actual, controls) {
       $('#bearing').style.transform = 'rotate(' + angle(Math.atan2(f.x, f.z) - Math.atan2(dx, dz)) + 'rad)'
       $('#track').textContent = s.name + '   ·   ' + Math.ceil(Math.hypot(dx, dz)) + ' m'
     } else $('#track').textContent = 'All sites online'
-    frame(dt)
+    if (work.active) work.draw()
+    else frame(dt)
     updateGuide(s)
     bot.head.visible = view !== 2 || fleet.watching
     fleet.observe(actual)
@@ -1388,7 +1365,14 @@ export async function game(scene, bot, field, actual, controls) {
     pos: pos.toArray(),
     rot: root.rotation.y,
     energy,
-    rhythm: { assisted, timing, chain, best, hits, deliveryPay },
+    deliveryPay,
+    armor: [...armor],
+    handPart: work.load && [work.load.source.id, work.load.index],
+    placedPart: placed && [
+      placed.source.id,
+      placed.object.position.toArray(),
+      placed.object.quaternion.toArray(),
+    ],
     boost,
     holding,
     pad,
@@ -1401,7 +1385,6 @@ export async function game(scene, bot, field, actual, controls) {
     manualLoad,
     yaw,
     route: route.map((v) => v.toArray()),
-    selected: sites.indexOf(selected),
     stock: [...stock.keys()],
     fieldRope: tether.save(),
     crate: bodyState(rigid),
@@ -1430,7 +1413,7 @@ export async function game(scene, bot, field, actual, controls) {
     cam = 1
     player.setTranslation(V(pos.x, 1, pos.z), true)
     energy = data.energy
-    ;({ assisted = false, timing = '', chain = 0, best = 0, hits = 0, deliveryPay = 0 } = data.rhythm || {})
+    deliveryPay = data.deliveryPay ?? data.rhythm?.deliveryPay ?? 0
     boost = data.boost
     holding = cargo.disabled = data.holding
     pad = data.pad
@@ -1443,7 +1426,11 @@ export async function game(scene, bot, field, actual, controls) {
     manualLoad = data.manualLoad
     yaw = data.yaw
     route = data.route.map((v) => V(...v))
-    selected = sites[data.selected] || null
+    if (mode === 'work') {
+      mode = stage = ''
+      route = []
+      time = 0
+    }
     if (holding) rigid.setBodyType(R.RigidBodyType.KinematicPositionBased, true)
     put(rigid, data.crate)
     tether.restore(data.fieldRope)
@@ -1457,11 +1444,25 @@ export async function game(scene, bot, field, actual, controls) {
     for (const [j, s] of sites.entries()) {
       s.level = data.levels[j]
       if (s.parts) {
+        // An older save can have released a part before its timed cycle ended.
+        s.level = data.parts[j].filter(Boolean).length
         s.parts.forEach((o, k) => {
           const saved = data.parts[j][k]
           if (!saved) return
           o.userData.removed = true
-          if (k < 3) {
+          if (data.handPart?.[0] === s.id && data.handPart[1] === k) {
+            work.carry(s, k)
+            if (k === 3 && s.id) stock.set(s.id, s)
+          } else if (k === 3 && data.placedPart?.[0] === s.id) {
+            scene.add(o)
+            o.position.fromArray(data.placedPart[1])
+            o.quaternion.fromArray(data.placedPart[2])
+            placed = { object: o, index: k, source: s, name: s.part }
+            if (s.id) stock.set(s.id, s)
+          } else if (k < 3 && data.armor?.[k] === s.id) {
+            armor[k] = s.id
+            work.mount(o, k)
+          } else if (k < 3) {
             drop(o, 1)
             put(debris.at(-1).body, saved)
           } else if (!s.id) {
@@ -1475,12 +1476,13 @@ export async function game(scene, bot, field, actual, controls) {
           }
         })
       } else {
-        if (s.level > 0) s.cover.position.y = 1.75
+        if (s.level > 0) s.cover.position.z = s.point.z - 0.49
+        if (s.level > 0 && s.level < 3) s.cover.position.y = 1.75
         if (s.level > 1) {
           const core = sites[s.id].parts[3]
           scene.add(core)
           core.visible = true
-          core.position.copy(s.point).add(V(0, 1.08, -0.703))
+          core.position.copy(s.point).add(V(0, 1.06, -0.67))
           core.rotation.set(0, 0, 0)
         }
         if (s.level === 3) {
@@ -1489,6 +1491,7 @@ export async function game(scene, bot, field, actual, controls) {
         }
       }
     }
+    nextStored()
     fleet.restore(data.fleet)
     rail.restore(data.journey)
     regions.loadRope(data.ropeKit)
@@ -1522,7 +1525,13 @@ export async function game(scene, bot, field, actual, controls) {
     holding,
     plates,
     energy,
-    rhythm: { timing, chain, best, hits, credits: fleet.frontier.exchange.fieldPay },
+    service: {
+      active: work.active,
+      armor: [...armor],
+      carrying: work.load?.name,
+      placed: placed?.name,
+      credits: fleet.frontier.exchange.fieldPay,
+    },
     sites: sites.map((s) => s.level),
     view,
     valid: nav.allowed(pos.x, pos.z),

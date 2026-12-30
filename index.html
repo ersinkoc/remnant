@@ -31,11 +31,14 @@
       <div id="moveHint">WASD move &nbsp; Shift run &nbsp; Q scan</div>
     </section>
     <div id="waypoint" hidden><i></i><span></span></div>
-    <button id="syncCut" hidden>
-      <span id="syncTitle"></span>
-      <span id="timingBar"><i></i></span>
-      <span id="syncPrompt"></span>
-    </button>
+    <section id="handwork" hidden aria-label="Manual service">
+      <div id="workTitle"><small id="workName"></small><strong id="workHint"></strong></div>
+      <button id="leaveWork">Esc &nbsp; / &nbsp; Back</button>
+      <div id="grabPart"><span></span></div>
+      <div id="partTarget"></div>
+      <div id="scrapTarget">Scrap</div>
+      <div id="workKeys">Hold and drag &nbsp; / &nbsp; Release on target &nbsp; / &nbsp; Right click to leave</div>
+    </section>
     <div id="lineHUD" hidden></div>
     <aside id="network">
       <button id="crew" title="Watch next unit"><kbd>V</kbd>Home crew <span>● 05</span></button>
@@ -189,7 +192,7 @@
     </section>
     <footer>
       <nav>
-        <button data-action="work"><kbd>E</kbd><span id="job">Salvage</span></button>
+        <button data-action="work"><kbd>E</kbd><span id="job">Inspect</span></button>
         <button data-action="carry"><kbd>F</kbd><span id="load">Lift</span></button>
         <button data-action="deliver" title="Deliver the crate for 3 credits"><kbd>G</kbd>Haul +3 cr</button>
         <button data-action="charge"><kbd>R</kbd>Charge</button>
@@ -235,13 +238,13 @@
         shift report<br />V · Watch the fleet / Esc · Return<br />W A S D · Move &nbsp; / &nbsp; Shift ·
         Run<br />Hold ← / → · Turn in place<br />C · External / shoulder / optical feed<br />Mouse · Look &nbsp; / &nbsp; Wheel · Zoom
         externally<br />L · Capture mouse &nbsp; / &nbsp; Esc · Release or cancel<br />M · Field log and
-        inventory<br />E · Follow objective or work at a nearby site<br />Space · Hit the green zone during salvage and repairs<br />Q · Magnetic pulse and shard scanner &nbsp;
+        inventory<br />E · Inspect within reach or pick up a module<br />Mouse · Drag the highlighted part onto its target<br />Q · Magnetic pulse and shard scanner &nbsp;
         / &nbsp; X · Travel through the gate<br />R · Recharge &nbsp; / &nbsp; F · Lift or place cargo<br />G
         · Deliver cargo to the opposite pad<br />Y · Field rope / Tab · Cycle nearby targets / E · Tie ends / Z · Reel in / X · Feed / F · Lock length / R · Untie
       </p>
       <p>
-        Each green hit restores up to 5 Wh and pays 1 credit. Every fourth consecutive hit pays 2. Spend credits at station parts shops. Blue shards restore up to 12 Wh.<br />
-        Choose a site in the field log to navigate there. Use movement keys to interrupt travel. Set down
+        Walk up to the front of a wreck. Drag each plate to Scrap or Carry. Press E to fit a held plate to your armor, or F to discard it. Bring the core to the marked machine and drag the panel, module and latch yourself. Spend credits at station parts shops. Blue shards restore up to 12 Wh.<br />
+        Choose a site in the field log to mark it. Use movement keys to interrupt travel. Set down
         cargo before starting another job.
       </p>
     </dialog>

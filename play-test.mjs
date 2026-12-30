@@ -1,3 +1,4 @@
+import { walk, tick, drag, strip, repair } from './hands-test.mjs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import assert from 'node:assert/strict'
@@ -32,51 +33,64 @@ try {
     }),
     100,
   )
-  await page.click('#startTask')
-  await page.evaluate(() => {
-    for (let i = 0; i < 600 && state().stage !== 'strip'; i++) advance(1)
-    advance(40)
-  })
-  await shot('precision')
+  const before = await tick(page)
+  await page.keyboard.press('e')
+  assert.deepEqual((await tick(page, 90)).pos, before.pos)
+  await page.keyboard.press('m')
+  await page.locator('#sites button').first().click()
+  assert.deepEqual((await tick(page, 60)).pos, before.pos)
+  await walk(page, 0.56, -1.44)
+  await page.click('#startTask', { timeout: 3000 })
+  assert.ok((await tick(page)).service.active)
   await page.keyboard.press('Space')
-  for (let n = 0; n < 3; n++) {
-    if (n) await page.keyboard.press('e')
-    const result = await page.evaluate(() => {
-      let frames = 0
-      do {
-        advance(2)
-        frames += 2
-        if (
-          !document.querySelector('#syncCut').hidden &&
-          !state().rhythm.timing &&
-          parseFloat(document.querySelector('#timingBar i').style.left) > 34
-        ) {
-          document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }))
-          window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }))
-        }
-      } while (state().mode && frames < 2400)
-      const s = state()
-      return {
-        seconds: frames / 60,
-        pos: s.pos,
-        energy: s.energy,
-        sites: s.sites,
-        mode: s.mode,
-        rhythm: s.rhythm,
-        next: document.querySelector('#missionName').textContent,
-      }
-    })
-    console.log(result)
-    assert.equal(result.mode, '')
-    assert.equal(result.rhythm.hits, [4, 8, 11][n])
-    assert.equal(result.rhythm.credits, [5, 10, 13][n])
-    assert.equal(result.sites[[0, 1, 7][n]], n === 2 ? 3 : 4)
-  }
+  assert.equal((await tick(page, 240)).sites[0], 0)
+  assert.equal((await drag(page, [600, 86])).sites[0], 0)
+  await shot('inspect')
+  const plate = await drag(page, '#partTarget', '[data-part="2"]')
+  assert.equal(plate.service.carrying, 'Right shoulder')
+  await page.keyboard.press('e')
+  await tick(page, 20)
+  await shot('armor')
+  const fitted = await drag(page)
+  assert.equal(fitted.service.carrying, undefined)
+  assert.equal(fitted.service.armor[2], 0)
+  await page.keyboard.press('e')
+  await shot('shoulder')
+  await drag(page, '#scrapTarget')
+  await drag(page, '#scrapTarget')
+  const pulled = await drag(page)
+  console.log(pulled)
+  assert.equal(pulled.service.carrying, 'Power cell')
+  await shot('mount')
+  assert.equal((await drag(page)).service.carrying, undefined)
+  await walk(page, -1.16, -1.44)
+  await walk(page, -1.16, -10.9)
+  await walk(page, -4.7, -11.11)
+  await page.keyboard.press('e')
+  assert.equal((await strip(page)).service.carrying, 'Alternator')
+  await shot('haul')
+  await page.keyboard.press('f')
+  assert.equal((await tick(page)).service.placed, 'Alternator')
+  await page.locator('#waypoint').click({ timeout: 3000 })
+  assert.equal((await tick(page)).service.carrying, 'Alternator')
+  await page.keyboard.press('e')
+  assert.ok(!(await tick(page)).service.active)
+  await walk(page, -10.6, -11.39)
+  await page.keyboard.press('e')
+  await drag(page)
+  await shot('socket')
+  await drag(page)
+  await drag(page)
+  const result = await tick(page)
+  console.log(result)
+  assert.equal(result.sites[7], 3)
+  assert.equal(result.plates, 6)
+  assert.equal(result.service.credits, 15)
   const saved = await page.evaluate(() => state().fleet.frontier)
   const { Frontier } = await import('./frontier.js')
   const restored = new Frontier()
   restored.restore(saved)
-  assert.equal(restored.exchange.wallet, 13)
+  assert.equal(restored.exchange.wallet, 15)
   await page.keyboard.press('q')
   await page.evaluate(() => advance(5))
   assert.match(await page.locator('#missionName').innerText(), /shard/)

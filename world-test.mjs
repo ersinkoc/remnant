@@ -1,3 +1,4 @@
+import { walk, tick, strip, drag } from './hands-test.mjs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
@@ -45,16 +46,16 @@ function db() {
 const delay = (ms) => new Promise((r) => setTimeout(r, ms))
 try {
   let p = await open()
-  const finish = async () => {
-    const result = await p.evaluate(() => {
-      let n = 0
-      while (state().mode && n++ < 720) advance(10)
-      return state()
-    })
-    assert.equal(result.mode, '', JSON.stringify(result))
-    return result
-  }
+  await walk(p, 0.56, -1.44)
   await p.keyboard.press('e')
+  await drag(p)
+  await p.keyboard.press('e')
+  await drag(p)
+  await p.keyboard.press('e')
+  await drag(p, '#scrapTarget')
+  await drag(p, '#scrapTarget')
+  await drag(p)
+  await drag(p)
   const before = await p.evaluate(() => {
     advance(14 * 60)
     return state()
@@ -73,6 +74,7 @@ try {
   p = await open()
   const after = await p.evaluate(() => state())
   assert.deepEqual(after.pos, before.pos)
+  assert.equal(after.service.armor[0], 0)
   assert.equal(after.energy, before.energy)
   assert.deepEqual(after.sites, before.sites)
   assert.ok(after.fleet.walked > before.fleet.walked)
@@ -81,22 +83,27 @@ try {
   await p.screenshot({ path: 'report.jpg', quality: 94 })
   console.log(await p.locator('#entries').innerText())
   await p.keyboard.press('Escape')
-  await p.keyboard.press('m')
-  await p.locator('#sites button').nth(1).click()
-  await finish()
-  await p.keyboard.press('m')
-  await p.locator('#sites button').nth(7).click()
-  await finish()
-  await p.keyboard.press('m')
-  await p.locator('#sites button').nth(7).click()
-  await finish()
+  await walk(p, -1.16, -1.44)
+  await walk(p, -1.16, -10.9)
+  await walk(p, -4.7, -11.11)
+  await p.keyboard.press('e')
+  assert.equal((await strip(p)).service.carrying, 'Alternator')
+  await p.close({ runBeforeUnload: true })
+  await delay(500)
+  p = await open()
+  if (await p.locator('#journal').isVisible()) await p.keyboard.press('Escape')
+  assert.equal((await tick(p)).service.carrying, 'Alternator')
+  await walk(p, -10.6, -11.39)
+  await p.keyboard.press('e')
+  await drag(p)
+  await drag(p)
   await p.close({ runBeforeUnload: true })
   await delay(400)
   p = await open()
   assert.equal(await p.evaluate(() => state().sites[7]), 2)
   if (await p.locator('#journal').isVisible()) await p.keyboard.press('Escape')
   await p.keyboard.press('e')
-  await finish()
+  await drag(p)
   assert.equal(await p.evaluate(() => state().sites[7]), 3)
   await p.close({ runBeforeUnload: true })
   await delay(500)

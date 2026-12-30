@@ -10,9 +10,14 @@ Remnant is a single-player WebGL 2 simulation built with Three.js r188, Rapier a
 
 ## Play your first shift
 
-Press **E** or click the gold objective button to salvage Wreck 12. Its power cell cuts consumption by 39%. Next, take the alternator from Wreck 13 and restore the substation to double charging speed. Each guided repair runs through all available stages. You can still choose individual operations from the field log.
+Walk to the front of **Wreck 12** with WASD. Click the nearby marker or press **E** to inspect the wreck. Nothing moves or comes loose until you drag it. Use **M** to mark a different destination.
 
-Tap **Space** or click when the white indicator crosses the green band. A hit speeds up the tool, restores up to 5 Wh and pays one credit. Every fourth consecutive hit pays two credits. Misses finish automatically. Spend the credits on parts at a station. For repeatable work, press **G** to deliver a crate for 3 credits or use **F** to pick it up and place it on the opposite pad yourself for 5 credits.
+1. Drag the front guard and both shoulder plates off in any order. Drop each on **Scrap** or choose **Carry** to take it with you. With a plate in hand, press **E** and drag it onto your own chest or shoulder. A new plate replaces the previous one on that mount. **F** discards a plate or sets down a module.
+2. Pull the exposed power cell to **Grippers**. Drag it into the mount on Unit 07 to cut power consumption by 39%.
+3. Walk out through the hangar gate to **Wreck 13**. Extract the alternator and carry it to the **Substation** with WASD. If you set the module down, walk back and click the marker to pick it up.
+4. Slide the yellow cover up, drag the alternator into the socket and pull the cover down to latch it. The restored substation doubles charging speed.
+
+Right-click or press **Escape** to leave inspection. Dropping outside a target cancels that drag. Completed steps and the part in your hands survive a reload. Each operation pays one credit, with three for latching a machine. Spend credits at station parts shops. Crate delivery remains a separate job. Press **G** for automatic delivery or **F** to pick up and put down the crate yourself.
 
 **Q** marks the nearest memory shard for 12 seconds. Walk over it to read the record and restore up to 12 Wh. The main battery starts full, holds its charge at rest with empty hands and allows slower reserve travel at zero. Use **M** to select a site, **R** to recharge and **X** to walk outside. **V** follows a worker. Open **N** to explore the atlas once the crew has founded a settlement. Press **J** to see what happened while you were away.
 
@@ -58,8 +63,8 @@ The hosted game saves in the current browser on this domain. On return it simula
 | Drag / wheel | Look around / external zoom |
 | Click in shoulder or optical mode / L | Lock pointer |
 | Escape | Release pointer or interrupt travel |
-| E | Follow the objective or work at a nearby site |
-| Space during salvage or repair | Time a tool cycle for energy and credits |
+| E | Inspect within reach or pick up a nearby loose module |
+| Left mouse drag | Remove a plate, carry a part, fit a module or slide a cover |
 | F | Pick up, carry manually and set down |
 | G | Deliver the crate to the opposite marked pad |
 | R | Dock or end charging after engagement |

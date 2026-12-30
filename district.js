@@ -239,7 +239,15 @@ export function district(scene, donor, spare, bot) {
     }
     label(base, name.toUpperCase(), 0, 1.584, 0.408, 1.32, 0.219, '#efddba')
     box(base, black, 0, 1.06, 0.412, 0.67, 0.67, 0.058)
-    const cover = group(scene, x, 1.06, z + 0.46)
+    // A recessed connector and two rails key the removable core.
+    for (const sign of sides) {
+      box(base, steel, sign * 0.154, 1.06, 0.458, 0.035, 0.39, 0.038, 0.006)
+      for (const row of sides) {
+        cyl(base, copper, sign * 0.069, 1.06 + row * 0.089, 0.45, 0.025, 0.022, 'z')
+        cyl(base, iron, sign * 0.235, 1.06 + row * 0.236, 0.45, 0.018, 0.019, 'z', 6)
+      }
+    }
+    const cover = group(scene, x, 1.06, z + 0.51)
     box(cover, yellow, 0, 0, 0, 0.668, 0.672, 0.05, 0.025)
     for (let k = 0; k < 8; k++) box(cover, iron, 0, -0.211 + k * 0.061, 0.034, 0.455, 0.022, 0.029)
     const rotor = group(scene, x, 2.37, z)

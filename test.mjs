@@ -1,3 +1,4 @@
+import { strip, drag, repair, tick } from './hands-test.mjs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import assert from 'node:assert/strict'
@@ -95,19 +96,12 @@ try {
       report[7][1][2] < -1
     )
       throw Error('Travel or cargo regression ' + JSON.stringify(report))
-    for (let i = 0; i < 13; i++) {
-      for (let j = 0; j < (i < 7 ? 1 : 3); j++) {
-        if (state().energy < 47) {
-          press('KeyR')
-          finish('auto charge')
-        }
-        press('KeyM')
-        const b = document.querySelectorAll('#sites button')[i]
-        if (b.disabled) throw Error('Disabled ' + i + ' ' + JSON.stringify(report))
-        b.click()
-        finish(b.innerText)
-      }
-    }
+    press('KeyM')
+    const sites = document.querySelectorAll('#sites button')
+    if (sites.length !== 13) throw Error('Missing sites')
+    sites[0].click()
+    advance(30)
+    if (state().mode || state().sites.some(Boolean)) throw Error('Map pins must not perform work')
     for (let i = 0; i < 3; i++) {
       press('KeyC')
       advance(33)
@@ -117,10 +111,58 @@ try {
   })
   console.log(result.s, result.maxError)
   assert.ok(result.maxError < 0.005)
-  assert.equal(result.s.plates, 21)
-  assert.equal(result.s.rhythm.credits, 6)
+  assert.equal(result.s.service.credits, 6)
+  // Load a saved approach position for each site to exercise every mesh
+  // and persist each installation. play-test covers actual WASD approaches.
+  let disk
+  await page.route('**/__remnant', async (route) => {
+    const data = route.request().postDataJSON()
+    if (data.type !== 'open') disk = data.state
+    await route.fulfill({ json: data.type === 'open' ? { state: disk } : { saved: true } })
+  })
+  const url = server.resolvedUrls.local[0] + '?test=storage'
+  await page.goto(url)
+  await page.waitForSelector('#loader', { state: 'detached', timeout: 45000 })
+  const visit = async (x, z) => {
+    await page.goto('about:blank')
+    disk = { ...disk, pos: [x, 0, z], rot: Math.PI }
+    await page.goto(url)
+    await page.waitForSelector('#loader', { state: 'detached', timeout: 45000 })
+    await tick(page, 5)
+    await page.keyboard.press('e')
+    assert.ok((await tick(page)).service.active, 'Inspect ' + x + ', ' + z)
+  }
+  const wrecks = [
+    [0.56, -1.44],
+    [-4.7, -11.11],
+    [5.3, -11.14],
+    [-10, -17.3],
+    [10.78, -17.17],
+    [-6.74, -23.79],
+    [6.76, -23.92],
+  ]
+  const machines = [
+    [-10.6, -11.39],
+    [10.6, -11.39],
+    [-5.7, -17.39],
+    [4.72, -17.34],
+    [-10.61, -24.79],
+    [10.61, -24.79],
+  ]
+  for (const [i, p] of wrecks.entries()) {
+    await visit(...p)
+    assert.equal((await strip(page)).sites[i], 4)
+    if (!i) await drag(page)
+    else {
+      await visit(...machines[i - 1])
+      await repair(page)
+      assert.equal((await tick(page)).sites[6 + i], 3)
+    }
+  }
+  const final = await tick(page)
+  assert.equal(final.plates, 21)
   assert.equal(
-    result.s.sites.reduce((a, b) => a + b),
+    final.sites.reduce((a, b) => a + b),
     46,
   )
   assert.equal(result.s.view, 0)

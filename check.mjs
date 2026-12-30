@@ -29,7 +29,15 @@ for (const name of process.argv.slice(2)) {
   }
   if (name === 'charge') await capture(name, 'KeyR', 103, 'power')
   if (name === 'carry') await capture(name, 'KeyF', 193, 'lift')
-  if (name === 'work') await capture(name, 'KeyE', 53, 'strip')
+  if (name === 'work') {
+    await page.keyboard.down('w')
+    await page.keyboard.down('d')
+    await page.evaluate(() => advance(62))
+    await page.keyboard.up('w')
+    await page.keyboard.up('d')
+    await page.evaluate(() => advance(20))
+    await capture(name, 'KeyE', 1)
+  }
   if (name === 'outside') await capture(name, 'KeyX', 96, '')
   if (name === 'shoulder') await capture(name, 'KeyC', 20)
   if (name === 'optics') await capture(name, 'KeyC', 20)
