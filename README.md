@@ -48,6 +48,7 @@ The hosted game saves in the current browser on this domain. On return it simula
 | Input | Action |
 | --- | --- |
 | WASD / Shift | Move relative to the camera / run |
+| Hold ← / → while stationary | Step left or right through continuous turns in the yard or on city streets |
 | V / Escape | Observe the next fleet unit / return to Unit 07 |
 | C | External, over shoulder, optical feed |
 | Drag / wheel | Look around / external zoom |

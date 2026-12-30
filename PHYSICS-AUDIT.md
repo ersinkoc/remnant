@@ -1,5 +1,11 @@
 # Movement and scene audit
 
+## Turning on foot
+
+Run `node turn-test.mjs` for left and right turns beyond one revolution, braking, heading wrap and walking reversals at 12, 30, 60 and 120 Hz. The test samples heel and toe positions in world space, checks sole clearance, verifies that each raised foot carries zero load and measures bone lengths. The browser test holds both arrow keys in succession and checks the final heading and position.
+
+The controller schedules double support, transfers load and holds each supporting sole fixed. A linear inverted pendulum estimates lateral balance from the planned pressure trajectory. The player's stationary turn integrates angular speed with an 85 N·m drive limit, assumed friction coefficient of 0.72 and payload inertia. These are model parameters. Grounded locomotion uses inverse kinematics on level surfaces. The load fractions are planned, not measured contact impulses from the fall solver.
+
 ## City traffic
 
 Run `npm run test:traffic` to reproduce the proximity comparison. Seed 3666579449, starting age 1,700 seconds, first eight settlements, 80 seconds per settlement at 30 samples per second. The baseline uses the former direct timetable positions. The revised path reserves room for the robot ahead before moving, brakes into each corner and turns during the stop. Each pair is counted once per sample when horizontal center separation is under 1.25 m.

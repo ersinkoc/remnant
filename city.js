@@ -35,7 +35,7 @@ import {
   label,
   glow,
 } from './parts.js'
-import { pose, robot, outfit, fitHardware } from './robot.js'
+import { pivot, pose, robot, outfit, fitHardware } from './robot.js'
 import { biomes, noise, structures, tileKey } from './frontier.js'
 
 const Y = V(0, 1, 0)
@@ -1115,7 +1115,7 @@ export function cityView(home, world, fx, embedded = false) {
         ) {
           const a = Math.atan2(step.x, step.z) - visitor.root.rotation.y
           visitor.root.rotation.y += T.MathUtils.clamp(Math.atan2(Math.sin(a), Math.cos(a)), -4 * dt, 4 * dt)
-        }
+        } else if (!rate) pivot(visitor, keys, dt, fitted)
         let grabbed = null
         const mission = city.rescue
         if (

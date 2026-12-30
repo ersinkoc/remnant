@@ -29,7 +29,7 @@ import {
   glow,
   cyan,
 } from './parts.js'
-import { pose, batteryLights } from './robot.js'
+import { pivot, pose, batteryLights } from './robot.js'
 const $ = (q) => document.querySelector(q),
   clamp = (x) => Math.min(1, Math.max(0, x)),
   ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x))
@@ -428,7 +428,7 @@ export async function game(scene, bot, field, actual, controls) {
   function unlocked() {
     return !rail.active && !regions.active && !document.querySelector('dialog[open]')
   }
-  const movement = ['KeyW', 'KeyS', 'KeyA', 'KeyD']
+  const movement = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight']
   function cancel() {
     if (stage === 'go' || stage === 'turn') {
       manualLoad = holding
@@ -675,7 +675,11 @@ export async function game(scene, bot, field, actual, controls) {
         (holding
           ? 0.96 + Math.log2(1 + fleet.frontier.exchange.fitted.arms) * 0.15
           : (run ? 2.62 : 1.49) * (online(4) ? 1.16 : 1))
-      if (view) turn(az, dt)
+      if (!desired.lengthSq() && pivot(bot, keys, dt, fleet.frontier.exchange.fitted, holding ? 16 : 0)) {
+        turnRate = (root.rotation.y - rot) / dt
+        if (view) az = root.rotation.y
+      } else if (view) turn(az, dt)
+      else if (!desired.lengthSq()) turnRate = 0
       if (desired.lengthSq()) {
         cam = 1
         if (!view) {
@@ -1233,6 +1237,7 @@ export async function game(scene, bot, field, actual, controls) {
     atlas: regions.state(),
     wash: wash.stats,
     pos: pos.toArray(),
+    heading: root.rotation.y,
     stage,
     mode,
     holding,

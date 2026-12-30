@@ -24,6 +24,21 @@ try {
   await page.goto(server.resolvedUrls.local[0] + '?test=logic')
   await page.waitForSelector('#loader', { state: 'detached', timeout: 45000 })
 
+  const start = await page.evaluate(() => state())
+  for (const key of ['ArrowLeft', 'ArrowRight']) {
+    await page.keyboard.down(key)
+    await page.evaluate(() => {
+      advance(260)
+    })
+    await page.keyboard.up(key)
+    const settled = await page.evaluate(() => {
+      advance(100)
+      return state().heading
+    })
+    if (key === 'ArrowLeft') assert.ok(settled - start.heading > Math.PI * 2)
+    else assert.ok(Math.abs(settled - start.heading) < 1e-6)
+  }
+  assert.deepEqual(await page.evaluate(() => state().pos), start.pos)
   await page.keyboard.press('q')
   await page.waitForTimeout(120)
   const peak = await page.evaluate(() => {

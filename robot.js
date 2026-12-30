@@ -417,108 +417,134 @@ function gait(bot, dt, moving) {
   }
   const p = bot.root.position,
     rot = bot.root.rotation.y
-  const aim = (i, yaw = rot) =>
-    V(i * (bot.frame?.stance ?? 0.206), 0, i * 0.048)
-      .applyAxisAngle(Y, yaw)
-      .add(p)
-  if (!bot.step) {
-    bot.step = { prev: p.clone(), yaw: rot, next: 1, velocity: V(), timer: 0 }
+  const stance = bot.frame?.stance ?? 0.206
+  const offset = (i, yaw, width = stance) => V(i * width, 0, i * 0.048).applyAxisAngle(Y, yaw)
+  if (!bot.step || p.distanceTo(bot.step.prev) > 0.85) {
+    bot.step = { prev: p.clone(), yaw: rot, velocity: V(), load: 0, balance: 0, next: 0 }
     for (const l of bot.limbs) {
-      l.plant = aim(l.i)
+      l.plant = offset(l.i, rot).add(p)
       l.yaw = rot
+      l.lift = 0
     }
   }
   const s = bot.step
-  if (p.distanceTo(s.prev) > 0.85 || Math.abs(wrap(rot - s.yaw)) > 1.35) {
-    s.active = null
-    s.velocity.setScalar(0)
-    s.prev.copy(p)
-    s.yaw = rot
-    for (const l of bot.limbs) {
-      l.plant = aim(l.i)
-      l.yaw = rot
-    }
-  }
-  s.velocity.lerp(
-    p
-      .clone()
-      .sub(s.prev)
-      .multiplyScalar(1 / Math.max(0.00001, dt)),
-    1 - Math.exp(-22 * dt),
-  )
-  const spin = wrap(rot - s.yaw) / Math.max(0.00001, dt)
-  s.prev.copy(p)
-  s.yaw = rot
-  const speed = s.velocity.length()
-  const cadence = T.MathUtils.clamp(0.5 / Math.max(0.1, Math.abs(spin)), 0.108, 0.32)
-  if (s.active && s.duration > cadence) {
-    s.timer *= cadence / s.duration
-    s.duration = cadence
-  }
-  function landing(i, remaining) {
-    const lead = remaining + 0.42 * s.duration
-    s.end = rot + T.MathUtils.clamp(spin * lead, -0.62, 0.62)
-    const advance = s.velocity
-      .clone()
-      .applyAxisAngle(Y, spin * lead * 0.54)
-      .multiplyScalar(lead)
-    advance.y = 0
-    return aim(i, s.end).add(advance.clampLength(0, 0.29))
-  }
-  if (!s.active) {
-    const error = (l) => l.plant.distanceTo(aim(l.i)) + 0.13 * Math.abs(wrap(rot - l.yaw))
-    let l = bot.limbs.find((l) => l.i === s.next)
-    if (error(l) < error(bot.limbs[1 - (l.i + 1) / 2]) - 0.15) l = bot.limbs.find((v) => v !== l)
-    if (error(l) > 0.056 || speed > 0.095 || Math.abs(spin) > 0.25) {
-      s.active = l
-      s.next = -l.i
-      s.timer = 0
-      s.duration =
-        speed > 0.3 ? T.MathUtils.clamp((0.487 * (bot.frame?.gait ?? 1)) / speed, 0.15, 0.36) : 0.235
-      s.duration = Math.min(s.duration, cadence)
-      s.from = l.plant.clone()
-      s.start = l.yaw
-      s.to = landing(l.i, s.duration)
-    }
-  }
-  for (const l of bot.limbs) {
-    let lift = 0,
-      roll = 0
-    if (l === s.active) {
-      s.timer += dt
-      const f = Math.min(1, s.timer / s.duration),
-        q = f * f * (3 - 2 * f)
-      if (f < 0.78) s.to.lerp(landing(l.i, s.duration - s.timer), 1 - Math.exp(-34 * dt))
-      l.plant.lerpVectors(s.from, s.to, q)
-      l.yaw = s.start + wrap(s.end - s.start) * q
-      lift = Math.sin(f * pi) ** 2 * (0.063 + 0.049 * moving * (bot.frame?.gait ?? 1))
-      roll = 0.18 * Math.sin(f * 2 * pi) * moving
-      if (f >= 1) {
-        bot.contact = l.i
-        s.active = null
+  s.pivotRate = bot.pivotRate || 0
+  bot.pivotRate = 0
+  const elapsed = Math.max(1e-6, dt)
+  const spin = wrap(rot - s.yaw) / elapsed
+  const motion = p
+    .clone()
+    .sub(s.prev)
+    .multiplyScalar(1 / elapsed)
+  motion.y = 0
+  const count = Math.max(1, Math.ceil(dt * 120))
+  const h = elapsed / count
+  const omega = Math.sqrt(9.81 / (1.017 + (bot.frame?.thigh ?? 0.46) + (bot.frame?.shin ?? 0.46) - 0.92))
+  for (let n = 1; n <= count; n++) {
+    const center = s.prev.clone().lerp(p, n / count)
+    const yaw = s.yaw + spin * h * n
+    s.velocity.lerp(motion, 1 - Math.exp(-26 * h))
+    const speed = s.velocity.length()
+    const cadence = Math.min(
+      bot.crate ? 0.48 : 0.42,
+      0.54 / Math.abs(spin),
+      (0.43 * (bot.frame?.gait ?? 1)) / speed,
+    )
+    const period = Math.max(0.096, cadence)
+    if (!s.active) {
+      const error = (l) => {
+        const target = offset(l.i, yaw).add(center)
+        return Math.hypot(l.plant.x - target.x, l.plant.z - target.z) + 0.13 * Math.abs(wrap(yaw - l.yaw))
+      }
+      const [a, b] = bot.limbs
+      const first = s.next || Math.sign(spin) || 1
+      const foot = first === a.i ? a : b,
+        other = foot === a ? b : a
+      const l = error(other) > error(foot) + 0.12 ? other : foot
+      if (speed > 0.08 || Math.abs(spin) > 0.12 || Math.max(error(a), error(b)) > 0.012) {
+        s.active = error(l) < 0.012 && error(l === a ? b : a) > 0.012 ? (l === a ? b : a) : l
+        s.startLoad = s.load
+        s.phase = 0
+        s.period = period
+        s.next = -s.active.i
       }
     }
-    l.foot.position.copy(l.plant).sub(p).applyAxisAngle(Y, -rot)
-    // Pivot a supporting sole once the ankle reaches its stop. Keep each
-    // foot on its side of the pelvis even when the heading reverses mid-step.
-    const stance = bot.frame?.stance ?? 0.206
-    const limit = Math.min(0.35, ((bot.frame?.thigh ?? 0.46) + (bot.frame?.shin ?? 0.46)) * 0.37)
-    const f = l.foot.position
-    const twist = wrap(l.yaw - rot)
-    const allowed = T.MathUtils.clamp(twist, -0.45, 0.45)
-    if (allowed !== twist) {
-      const pivot = V(0, 0, 0.088)
-      f.add(pivot.clone().applyAxisAngle(Y, twist)).sub(pivot.applyAxisAngle(Y, allowed))
-      l.yaw = rot + allowed
+    let preview = 0
+    if (s.active) {
+      const l = s.active
+      s.period = Math.min(s.period, period)
+      const transfer = 0.3
+      const old = s.phase
+      s.phase = old + h / s.period
+      if (s.phase > 1 - 1e-8) s.phase = 1
+      const support = -l.i
+      const fraction = Math.min(1, s.phase / transfer)
+      s.load = T.MathUtils.lerp(s.startLoad, support, fraction)
+      // Linear inverted pendulum: the divergent component x + v/omega
+      // is the exponentially weighted future centre of pressure. Integrate
+      // the current load ramp and the alternating ramp/hold cycles ahead.
+      const k = omega * s.period
+      const ramp = (x) => (x < 1e-7 ? 1 : -Math.expm1(-x) / x)
+      preview =
+        s.load +
+        (support - s.load) * ramp(k * Math.max(0, transfer - s.phase)) -
+        (2 * support * Math.exp(-k * (1 - s.phase)) * ramp(k * transfer)) / (1 + Math.exp(-k))
+      if (fraction === 1) {
+        const f = Math.max(0, (s.phase - transfer) / (1 - transfer))
+        const smooth = (x) => x * x * (3 - 2 * x)
+        const before = smooth(Math.max(0, (old - transfer) / (1 - transfer)))
+        const q = (smooth(f) - before) / (1 - before)
+        // Rotate the free leg around the pelvis instead of cutting through
+        // the stance leg. Only the unloaded sole can change its anchor.
+        const lead = (1 - s.phase + 0.58) * s.period
+        const heading = yaw + spin * lead
+        const target = center.addScaledVector(s.velocity.clone().applyAxisAngle(Y, spin * lead * 0.5), lead)
+        const width = stance + 0.057 * Math.min(1, (Math.abs(spin) * s.period) / 0.53)
+        l.plant
+          .sub(offset(l.i, l.yaw))
+          .lerp(target.add(V(l.i * (width - stance), 0, 0).applyAxisAngle(Y, heading)), q)
+        l.yaw += wrap(heading - l.yaw) * q
+        l.plant.add(offset(l.i, l.yaw))
+        l.lift = 16 * f * f * (1 - f) * (1 - f) * (0.093 + 0.024 * moving)
+        if (s.phase === 1) {
+          bot.contact = l.i
+          s.active = null
+        }
+      }
+    } else {
+      s.next = 0
+      s.load = T.MathUtils.damp(s.load, 0, 12, h)
+      preview = (s.load * omega) / (omega + 12)
     }
-    f.x = l.i * T.MathUtils.clamp(l.i * f.x, Math.max(0.15, stance - 0.065), stance + 0.09)
-    f.z = T.MathUtils.clamp(f.z, -limit, limit)
-    f.y = 0
-    l.plant.copy(f).applyAxisAngle(Y, rot).add(p)
-    l.foot.position.y = 0.151 + lift + Math.abs(roll) * 0.14
-    l.foot.rotation.set(roll, wrap(l.yaw - rot), 0)
+    s.balance = T.MathUtils.damp(s.balance, preview, omega, h)
   }
-  return s.active ? s.active.i * Math.sin((pi * s.timer) / s.duration) : 0
+  s.prev.copy(p)
+  s.yaw = rot
+  for (const l of bot.limbs) {
+    l.load = (1 + l.i * s.load) / 2
+    l.foot.position.copy(l.plant).sub(p).applyAxisAngle(Y, -rot)
+    l.foot.position.y = 0.151 + l.lift
+    l.foot.rotation.set(0, wrap(l.yaw - rot), 0)
+  }
+  return -s.balance * stance
+}
+
+export function pivot(bot, keys, dt, fitted = {}, payload = bot.crate ? 16 : 0) {
+  const direction = Number(keys.has('ArrowLeft')) - Number(keys.has('ArrowRight'))
+  const rate = bot.step?.pivotRate || 0
+  if ((!direction && !rate) || bot.transport?.type === 'flight' || bot.transport?.type === 'swim')
+    return false
+  // Approximate vertical-axis inertia with a 34 cm radius of gyration
+  // and a payload held 65 cm forward. Floor traction limits motor torque.
+  const mass = 64 + 2 * (fitted.arms || 0) + 2.5 * (fitted.battery || 0) + 1.5 * (fitted.drive || 0)
+  const inertia = mass * 0.34 ** 2 + payload * 0.65 ** 2
+  const radius = 0.11 + (bot.frame?.stance ?? 0.206) * (1 - Math.abs(bot.step?.load || 0))
+  const torque = Math.min(85, 0.72 * (mass + payload) * 9.81 * radius)
+  const change = (dt * torque) / inertia
+  const target = direction * 1.55 * Math.sqrt((mass * 0.34 ** 2) / inertia)
+  bot.pivotRate = rate + T.MathUtils.clamp(target - rate, -change, change)
+  bot.root.rotation.y += (rate + bot.pivotRate) * 0.5 * dt
+  return true
 }
 export function pose(bot, t, phase = 0, walk = 0, bend = 0, reach = null, grip = 0, dt = 1 / 60) {
   if (bot.recoveryMeshes) {
@@ -539,14 +565,14 @@ export function pose(bot, t, phase = 0, walk = 0, bend = 0, reach = null, grip =
     lower = frame?.lower ?? 0.371
   const lift = legReach - 0.92
   body.position.set(
-    -0.032 * shift,
-    1.017 + lift * (1 - 0.38 * bend) + 0.003 * idle - 0.043 * walk + 0.021 * Math.abs(shift) - bend * 0.37,
+    -shift,
+    1.017 + lift * (1 - 0.38 * bend) + 0.003 * idle - 0.043 * walk + 0.16 * Math.abs(shift) - bend * 0.37,
     -0.115 * bend,
   )
   body.rotation.set(
     (frame?.rake ?? 0.052) + 0.099 * walk + 0.39 * bend,
     0.096 * sway * walk * (1 - grip),
-    0.024 * shift + 0.005 * idle,
+    0.54 * shift + 0.005 * idle,
   )
   head.rotation.set(
     0.035 + 0.031 * Math.sin(t * 0.83) + bend * 0.17 - 0.05 * walk,
@@ -581,7 +607,7 @@ export function pose(bot, t, phase = 0, walk = 0, bend = 0, reach = null, grip =
         shin,
         body.position.clone().add(V(i * hip, 0, 0)),
         foot.position,
-        V(i * (0.09 + 0.23 * bend), 0, 1),
+        V(i * (0.09 + 0.23 * bend), 0, 1).applyAxisAngle(Y, foot.rotation.y * 0.54),
         thighLength,
         shinLength,
         0.17,

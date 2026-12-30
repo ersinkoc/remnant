@@ -1100,8 +1100,8 @@ export function atlas(scene, canvas, controls, fleet, fx, clearInput, checkpoint
         else hide()
         return
       }
-      if (e.code === 'ArrowRight') browse(1)
-      if (e.code === 'ArrowLeft') browse(-1)
+      if (!view.walking && e.code === 'ArrowRight') browse(1)
+      if (!view.walking && e.code === 'ArrowLeft') browse(-1)
       if (e.code === 'KeyG') {
         cordMode(true)
         return

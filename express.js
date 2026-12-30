@@ -34,7 +34,7 @@ import {
   shade,
   surface,
 } from './parts.js'
-import { pose, robot, fitHardware, batteryLights } from './robot.js'
+import { pivot, pose, robot, fitHardware, batteryLights } from './robot.js'
 import { fieldLine } from './world-line.js'
 import { cityView } from './city.js'
 import { noise } from './frontier.js'
@@ -876,6 +876,7 @@ export function express(scene, hero, net, cam, controls, fx, checkpoint, power) 
     else if (rider.motion) rider.motion.vz = 0
     near = p.y <= 0.01 && Math.hypot(p.x, p.z - 2.8) < 1.25
     if (d.lengthSq()) face(Math.atan2(d.x, d.z), dt)
+    else pivot(rider, keys, dt, market.fitted, (state.job?.qty || 0) * 4)
     rope.constrain(p, prev)
     if (rope.active) town.freightTick(dt, keys, rope, rider, V(p.x, p.y + 0.04, p.z - town.span - 9))
     return prev.distanceTo(p) / dt
