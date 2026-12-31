@@ -1,3 +1,4 @@
+import { armRecovery } from './sever.js'
 import { fieldWelder } from './welding.js'
 import { handwork } from './handwork.js'
 import { fieldLine, tree, makeTargets } from './world-line.js'
@@ -216,7 +217,8 @@ export async function game(scene, bot, field, actual, controls) {
     pin = null,
     scanTime = 0,
     placed = null
-  const welder = fieldWelder(bot, scene, actual, canvas, controls, fx, power)
+  const recovery = armRecovery(bot, scene, world, actual, fx)
+  const welder = fieldWelder(bot, scene, actual, canvas, controls, fx, power, recovery)
   const armor = [null, null, null]
   const work = handwork({
     bot,
@@ -298,6 +300,7 @@ export async function game(scene, bot, field, actual, controls) {
   }
   function inspect() {
     if (welder.active) welder.toggle(false)
+    if (bot.missing.size) return say('Repair arm first  /  Press 6')
     if (mode || holding || bot.fall || tether.active || fleet.watching || tour.watching) return
     document.exitPointerLock?.()
     if (view === 2) {
@@ -770,7 +773,7 @@ export async function game(scene, bot, field, actual, controls) {
         mode ||
         holding ||
         work.load ||
-        work.pending ||
+        (work.pending && !bot.missing.size) ||
         work.screw ||
         tether.active ||
         fleet.watching ||
@@ -785,6 +788,10 @@ export async function game(scene, bot, field, actual, controls) {
       transition = 0
       cam = 1
       welder.toggle(!welder.active)
+      return
+    }
+    if (recovery.held && e.code === 'KeyF') {
+      recovery.release()
       return
     }
     if (welder.active && e.code === 'Tab') {
@@ -1277,6 +1284,7 @@ export async function game(scene, bot, field, actual, controls) {
         if (!holding) wash.impulse(rigid, 1 / 60)
       }
       rigHome(1 / 60)
+      recovery.step()
       world.step()
       acc -= 1 / 60
     }
@@ -1308,6 +1316,7 @@ export async function game(scene, bot, field, actual, controls) {
         !holding &&
         !mode &&
         !tether.active &&
+        !bot.missing.size &&
         !bot.fall &&
         !fleet.watching &&
         !tour.watching &&
@@ -1332,9 +1341,22 @@ export async function game(scene, bot, field, actual, controls) {
       2.5 * fitted.battery +
       1.5 * fitted.drive
     bot.lineForce = tether.held ? tether.state().load : 0
+    const carryArm = recovery.reach()
+    if (carryArm && !bot.fall) {
+      bend = carryArm.bend
+      target = carryArm.target
+      grip = 1
+    }
     const down = !!bot.fall
     pose(bot, t, phase, walk, bend, target, grip, dt)
-    if (!down && bot.fall) {
+    recovery.update()
+    if (bot.missing.size && holding) {
+      holding = cargo.disabled = manualLoad = false
+      rigid.setBodyType(R.RigidBodyType.Dynamic, true)
+      rigid.setLinvel(velocity, true)
+      end('Load released  /  Repair arm with 6')
+    }
+    if ((!down && bot.fall) || (bot.missing.size && (work.screw || work.load))) {
       work.close()
       if (work.screw) work.dropScrew()
       if (work.load) setDown()
@@ -1434,7 +1456,7 @@ export async function game(scene, bot, field, actual, controls) {
         !holding &&
         !mode &&
         !work.load &&
-        !work.pending &&
+        (!work.pending || bot.missing.size > 0) &&
         !tether.active,
       energy,
     )
@@ -1457,6 +1479,7 @@ export async function game(scene, bot, field, actual, controls) {
     deliveryPay,
     armor: [...armor],
     metal: bot.metal,
+    severed: recovery.save(),
     fasteners: work.save(),
     handPart: work.load
       ? [work.load.source.id, work.load.index]
@@ -1585,6 +1608,7 @@ export async function game(scene, bot, field, actual, controls) {
       }
     }
     bot.metal = data.metal || {}
+    recovery.restore(data.severed)
     work.restore(data.fasteners)
     nextStored()
     fleet.restore(data.fleet)

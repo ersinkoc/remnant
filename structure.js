@@ -1,6 +1,6 @@
 import { splitWeb } from './fracture.js'
 import * as T from 'three'
-import { section, loadSection, efficiency, needsRepair } from './metallurgy.js'
+import { melt, section, loadSection, efficiency, needsRepair } from './metallurgy.js'
 
 const displays = new WeakMap()
 export function sections(bot) {
@@ -34,7 +34,7 @@ function assemble(bot) {
       add('foot' + i, l.foot, 19, 12, 0.069, i)
     }
     add('arm' + i, l.arm, 18, 10, 0.19, i)
-    add('fore' + i, l.fore, 16, 9, 0.14, i)
+    add('fore' + i, l.fore, 16, i === 1 ? 10 : 9, 0.14, i)
     add('hand' + i, l.hand, 14, 8, 0.078, i)
     add('digits' + i, l.hand.getObjectByName('digits'), 10, 6, 0.035, i)
   }
@@ -165,8 +165,45 @@ function shape(l, bot) {
     const color = l.seam.geometry.attributes.color
     for (let i = 0; i < 9; i++) {
       const filled = p.bead[i]
+      const heat = p.heat?.[i] || 0
+      // The molten pool spreads and sags under gravity. Solid filler crowns
+      // the seam, while excess heat leaves a recess instead of a full bead.
+      if (p.heat) {
+        const liquid = melt(heat)
+        const burn = Math.max(0, (p.hottest[i] - 2490) / 1210)
+        const dst = l.seam.geometry.attributes.position
+        const localDown = new T.Vector3(0, -1, 0).applyQuaternion(
+          l.node.getWorldQuaternion(new T.Quaternion()).invert(),
+        )
+        for (let j = 0; j < subdivisions * 6; j++) {
+          const index = i * subdivisions * 6 + j
+          const edge = j % 6 === 0 || j % 6 === 1 || j % 6 === 3 ? -1 : 1
+          point.fromBufferAttribute(l.cold, index)
+          const u = (Math.floor(j / 6) + (j % 6 === 1 || j % 6 === 3 || j % 6 === 4 ? 1 : 0)) / subdivisions
+          const crest = 0.55 + 0.45 * Math.sin(Math.PI * u)
+          point.y += edge * (0.0018 * filled + 0.004 * liquid) * crest
+          point.addScaledVector(localDown, 0.003 * liquid * crest)
+          point.addScaledVector(l.out, (0.003 * filled - 0.005 * burn) * crest)
+          dst.setXYZ(index, point.x, point.y, point.z)
+        }
+        dst.needsUpdate = true
+      }
       const c = new T.Color(
-        filled >= 1 ? 0xb7d8df : filled ? 0xffdc77 : bot.inspectMetal ? 0xff632d : 0x240e08,
+        heat > 2490
+          ? 0xff33bb
+          : heat > 1829
+            ? 0xffffff
+            : heat > 1480
+              ? 0xffed60
+              : heat > 680
+                ? 0xfc4711
+                : filled >= 1
+                  ? 0xb7d8df
+                  : filled
+                    ? 0xffdc77
+                    : bot.inspectMetal
+                      ? 0xff632d
+                      : 0x240e08,
       )
       for (let j = 0; j < 6 * subdivisions; j++) {
         const intensity = 0.68 + 0.32 * Math.sin(((j / 6) | 0) * 1.8) ** 2
@@ -225,6 +262,7 @@ function makeSeam(l) {
     }
   }
   dst.needsUpdate = true
+  l.cold = dst.clone()
   l.seam.geometry.computeBoundingSphere()
   l.wasBroken = p.broken
   l.length = p.crack
@@ -280,7 +318,7 @@ export function stressRobot(bot, walk, grip, shock = 0) {
       if (key.startsWith('digits') || key.startsWith('jaw')) force *= 0.55
     }
     force += hit
-    loadSection(p, force, force * lever)
+    if (!bot.missing?.has(key)) loadSection(p, force, force * lever)
     shape(l, bot)
   }
   bot.contactLoads = null

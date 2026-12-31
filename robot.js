@@ -923,6 +923,7 @@ export function recoveryHands(bot, s) {
   if (!s) return
   for (const { key, pivot } of bot.recoveryMeshes.links) {
     const node = s.joints[key]
+    if (!node) continue
     pivot.quaternion.copy(s.joints[node.parent].q).invert().multiply(node.q)
   }
 }

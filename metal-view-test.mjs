@@ -44,6 +44,7 @@ try {
     advance(390)
     return state()
   })
+  console.log('Fallen parts', up.structure.loose, up.pos)
   assert.ok(!up.balance.fall && up.balance.reaction > 0 && up.valid)
   assert.ok(up.structure.pace < 1)
   await page.keyboard.press('6')
@@ -75,12 +76,32 @@ try {
   await page.keyboard.press('Tab')
   await page.evaluate(() => advance(5))
   assert.notEqual(await page.evaluate(() => state().structure.selected), info.selected)
-  for (let i = 0; i < info.damage.length * 14; i++) {
+  for (let i = 0; i < 110; i++) {
     const part = await page.evaluate(() => {
       advance(2)
       return state().structure
     })
     if (!part.damage.length) break
+    if (part.loose.some((d) => d.key === part.selected && d.mode !== 'seated')) {
+      const { x, y, distance, mode } = part.aim
+      console.log('Arm recovery', mode, distance)
+      if (mode === 'held') assert.equal(part.loose.find((d) => d.key === part.selected).hand, 1)
+      if (process.argv.includes('--shots')) {
+        await page.evaluate(() => advance(1, true))
+        await page.screenshot({ path: 'unit07-' + mode + '.jpg' })
+      }
+      assert.ok(distance < 1.75 || mode !== 'loose')
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.evaluate(() => advance(2))
+      await page.mouse.up()
+      await page.evaluate(() => advance(105))
+      continue
+    }
+    if (!part.targets.some((t) => t[2] < 1)) {
+      await page.evaluate(() => advance(55))
+      continue
+    }
     const target = part.targets.find((t) => t[2] < 1)
     assert.ok(target, part.selected)
     await deposit(...target)
@@ -89,6 +110,9 @@ try {
   console.log('After welding', done.damage, done.pace)
   assert.deepEqual(done.damage, [])
   assert.equal(done.pace, 1)
+  assert.deepEqual(done.loose, [])
+  assert.ok(up.structure.loose.length)
+  assert.ok(up.structure.loose[0].pos[1] < 0.3)
   assert.ok(done.parts[info.selected].repairs)
   assert.deepEqual(errors, [])
 } finally {

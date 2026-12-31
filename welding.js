@@ -1,14 +1,20 @@
 import * as T from 'three'
 import { sections } from './structure.js'
-import { needsRepair, weld } from './metallurgy.js'
+import { needsRepair, weld, cool, temperature, melt } from './metallurgy.js'
 
-export function fieldWelder(bot, scene, camera, canvas, controls, fx, power) {
+export function fieldWelder(bot, scene, camera, canvas, controls, fx, power, recovery) {
   bot.playerMetal = true
   const hud = document.createElement('div')
   hud.id = 'welding'
   hud.hidden = true
   hud.innerHTML = '<strong></strong><span></span><small></small>'
   document.body.append(hud)
+  const marker = document.createElement('div')
+  marker.id = 'armTarget'
+  marker.hidden = true
+  document.body.append(marker)
+  let result = '',
+    show = 0
   const [title, status, hint] = hud.children
   const spark = new T.PointLight(0x64dfff, 0, 0.75)
   const arc = new T.Mesh(
@@ -27,6 +33,7 @@ export function fieldWelder(bot, scene, camera, canvas, controls, fx, power) {
   )
   shower.frustumCulled = false
   arc.add(shower)
+  let clicked = false
   let oldView
   let pressed = false,
     selected = null,
@@ -34,7 +41,8 @@ export function fieldWelder(bot, scene, camera, canvas, controls, fx, power) {
     current = null,
     angle = 0
   const mouse = new T.Vector2(-999, -999)
-  const damage = () => sections(bot).filter((l) => needsRepair(l.p))
+  const damage = () =>
+    sections(bot).filter((l) => needsRepair(l.p) && (!bot.missing.has(l.key) || recovery.rootBreak(l)))
   function pointer(e) {
     mouse.set(e.clientX, e.clientY)
   }
@@ -45,6 +53,7 @@ export function fieldWelder(bot, scene, camera, canvas, controls, fx, power) {
       if (!bot.inspectMetal || e.button !== 0) return
       e.stopImmediatePropagation()
       pointer(e)
+      clicked = true
       pressed = true
       canvas.setPointerCapture(e.pointerId)
     },
@@ -55,6 +64,7 @@ export function fieldWelder(bot, scene, camera, canvas, controls, fx, power) {
   }
   for (const event of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(event, release)
   function toggle(on) {
+    if (!on) recovery.release()
     if (on) oldView = controls.object.position.clone().sub(controls.target)
     else if (oldView) {
       controls.object.position.copy(controls.target).add(oldView)
@@ -69,6 +79,10 @@ export function fieldWelder(bot, scene, camera, canvas, controls, fx, power) {
     if (on) document.exitPointerLock?.()
   }
   function next() {
+    if (recovery.held) {
+      selected = recovery.held.link
+      return
+    }
     const parts = damage()
     selected = parts[(parts.indexOf(selected) + 1) % parts.length] || null
     release()
@@ -77,6 +91,10 @@ export function fieldWelder(bot, scene, camera, canvas, controls, fx, power) {
     if (!bot.inspectMetal) return null
     if (!selected || !needsRepair(selected.p) || !sections(bot).includes(selected)) next()
     if (!selected?.seam) return null
+    if (recovery.selected(selected)) {
+      current = null
+      return recovery.focus(selected, controls)
+    }
     const { node, targets, out, bounds } = selected
     const center = node.localToWorld(targets[4].clone())
     if (current !== selected) {
@@ -90,6 +108,22 @@ export function fieldWelder(bot, scene, camera, canvas, controls, fx, power) {
     return center
   }
   function update(dt, allowed, energy) {
+    const tap = clicked
+    clicked = false
+    show -= dt
+    marker.hidden = true
+    for (const l of sections(bot)) {
+      if (!l.p.heat || recovery.selected(l)) continue
+      if (cool(l.p, dt)) {
+        fx.latch()
+        result = l.key + ' weld ' + Math.round(l.p.strength * 100) + '%'
+        show = 3
+        if (selected === l) {
+          selected = null
+          release()
+        }
+      }
+    }
     const list = damage()
     arc.visible = false
     if (!allowed && bot.inspectMetal) toggle(false)
@@ -121,8 +155,38 @@ export function fieldWelder(bot, scene, camera, canvas, controls, fx, power) {
     hint.textContent = list.length
       ? 'Hold LMB and trace orange seam   ·   Tab next   ·   6 exit'
       : 'No repairs needed   ·   6 exit'
+    if (show > 0) status.textContent = result + '  ·  ' + status.textContent
     if (!selected?.seam) return
     camera.updateMatrixWorld()
+    const instruction = recovery.prompt(link, mouse, tap)
+    if (instruction) {
+      const { aim } = recovery.state()
+      marker.hidden = false
+      marker.style.left = aim.x + 'px'
+      marker.style.top = aim.y + 'px'
+      marker.textContent = aim.mode === 'loose' ? 'GRIP' : 'FIT'
+      hint.textContent = instruction
+      pressed = false
+      return
+    }
+    if (p.heat) {
+      const heat = Math.max(...p.heat)
+      status.textContent =
+        Math.floor(temperature(heat)) +
+        ' °C  ·  ' +
+        Math.round(100 * melt(heat)) +
+        '% liquid  ·  ' +
+        p.bead.filter((x) => x >= 1).length +
+        '/9 fused'
+      hint.textContent =
+        heat > 2490
+          ? 'Overheated · Weak joint'
+          : p.bead.every((x) => x >= 1)
+            ? 'Release and let the pool solidify'
+            : heat >= 1830
+              ? 'Molten · Move along the seam'
+              : 'Heat to melt · Move at white heat'
+    }
     const rect = canvas.getBoundingClientRect()
     const normal = link.out.clone().transformDirection(link.node.matrixWorld)
     let nearest = Infinity,
@@ -153,7 +217,7 @@ export function fieldWelder(bot, scene, camera, canvas, controls, fx, power) {
       hint.textContent = 'Battery empty   ·   Recharge before welding'
       return
     }
-    if (p.bead[index] >= 1) return
+    if (index < 0) return
     arc.visible = true
     arc.position.copy(point)
     angle += dt
@@ -164,12 +228,7 @@ export function fieldWelder(bot, scene, camera, canvas, controls, fx, power) {
     }
     positions.needsUpdate = true
     power.adjust(-0.24 * dt)
-    if (weld(p, index, dt)) {
-      fx.latch()
-      release()
-      selected = null
-      targets = []
-    }
+    weld(p, index, dt)
   }
   return {
     toggle,
@@ -183,6 +242,7 @@ export function fieldWelder(bot, scene, camera, canvas, controls, fx, power) {
       return arc.visible
     },
     state: () => ({
+      ...recovery.state(),
       active: !!bot.inspectMetal,
       selected: selected?.key,
       targets,

@@ -1270,3 +1270,22 @@ body:has(#optics:not([hidden])) > #msg {pointer-events:none;bottom:10vh}
 #welding span, #welding small { display:none; }
 #welding.service span, #welding.service small { display:block; font-size:12px; color:#e7f2ef }
 #welding.service small { color:#8dd8e6; }
+#armTarget {
+  position:fixed;
+  transform:translate(-50%, -145%);
+  z-index:8;
+  pointer-events:none;
+  font:700 12px monospace;
+  letter-spacing:1px;
+  color:#18272a;
+  background:#ffbe61;
+  padding:4px 7px;
+}
+#armTarget::after {
+  content:"";
+  position:absolute;
+  border:6px solid transparent;
+  border-top-color:#ffbe61;
+  top:100%;
+  left:calc(50% - 6px);
+}

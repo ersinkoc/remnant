@@ -18,14 +18,20 @@ export function loadSection(p, axial, moment) {
   const ligament = p.depth * (1 - p.crack)
   const stress = (axial / (p.width * ligament) + (6 * moment) / (p.width * ligament ** 2)) * 1e-6
   p.stress = stress
+  const strength = p.strength ?? 1
   const magnitude = Math.abs(stress)
+  if (strength < 1 && magnitude > strength * 510) {
+    p.broken = true
+    p.crack = 1
+    return
+  }
   const delta = stress - p.peak
   // Count half cycles at reversals with a dead band for contact jitter.
   if (Math.abs(delta) > 6) {
     const sign = Math.sign(delta)
     if (sign !== p.direction) {
       if (p.direction) {
-        const range = Math.abs(p.peak - p.start)
+        const range = Math.abs(p.peak - p.start) / strength
         if (range > 70) {
           p.fatigue = Math.min(1, p.fatigue + (range / 230) ** 4 / 900)
           if (p.fatigue >= 1) p.crack = Math.max(p.crack, 0.025)
@@ -43,7 +49,7 @@ export function loadSection(p, axial, moment) {
   // Irreversible set with isotropic hardening. Use gross stress for overload
   // tearing so a constant force cannot produce frame-rate dependent ratcheting.
   const gross = Math.abs(axial / (p.width * p.depth) + (6 * moment) / (p.width * p.depth ** 2)) * 1e-6
-  const plastic = Math.min(1, Math.max(0, (gross - 285) / 385))
+  const plastic = Math.min(1, Math.max(0, (gross / strength - 285) / 385))
   if (plastic > Math.abs(p.set)) p.set = Math.sign(stress) * plastic
   if (plastic > 0.12) p.crack = Math.max(p.crack, (plastic - 0.12) * 0.48)
   if (p.crack >= 0.76 || 1.12 * magnitude * Math.sqrt(Math.PI * p.depth * p.crack) > 56 || plastic >= 1) {
@@ -51,14 +57,37 @@ export function loadSection(p, axial, moment) {
     p.crack = 1
   }
 }
+// Specific enthalpy in equivalent degrees. The phase interval consumes heat
+// at constant temperature. These are accelerated game-alloy parameters.
+export const temperature = (h) => (h < 1480 ? 20 + h : h < 1830 ? 1500 : h - 330)
+export const melt = (h) => Math.max(0, Math.min(1, (h - 1480) / 350))
 export function weld(p, index, dt) {
-  if (!needsRepair(p) || index < 0 || index >= p.bead.length) return false
-  p.bead[index] = Math.min(1, p.bead[index] + dt * 5)
-  if (p.bead.every((x) => x >= 1)) {
-    Object.assign(p, section(p.width, p.depth), { repairs: (p.repairs || 0) + 1 })
-    return true
+  if (!needsRepair(p) || index < 0 || index >= 9) return
+  const h = (p.heat ??= Array(9).fill(0))
+  const peak = (p.hottest ??= Array(9).fill(0))
+  h[index] = Math.min(3700, h[index] + dt * 9600)
+  peak[index] = Math.max(peak[index], h[index])
+  p.bead[index] = Math.max(p.bead[index], melt(h[index]))
+}
+export function cool(p, dt) {
+  if (!p.heat) return false
+  while (dt > 0) {
+    const h = p.heat,
+      step = Math.min(1 / 60, dt)
+    dt -= step
+    const t = h.map(temperature)
+    for (let i = 0; i < 9; i++) {
+      const exchange = (t[i - 1] ?? 20) + (t[i + 1] ?? 20) - 2 * t[i]
+      h[i] = Math.max(0, h[i] + step * (0.34 * exchange + 1.05 * (20 - t[i])))
+    }
   }
-  return false
+  if (!p.bead.every((x) => x >= 1) || p.heat.some((h) => melt(h) > 0)) return false
+  // The worst local burn-through governs subsequent failure.
+  const strength = Math.max(0.15, 1 - Math.max(0, Math.max(...p.hottest) - 2490) / 1330)
+  Object.assign(p, section(p.width, p.depth), { strength, repairs: (p.repairs || 0) + 1 })
+  delete p.hottest
+  delete p.heat
+  return true
 }
 export const needsRepair = (p) => p.broken || p.crack > 0 || Math.abs(p.set) > 0.015 || p.fatigue > 0.1
 export function efficiency(parts) {
