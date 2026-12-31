@@ -76,10 +76,14 @@ export async function drive(page, tight = false, count = 4, catching = !tight) {
   await aim(page, 'screw', tight ? 'Tighten' : 'Loosen')
   if (catching) await page.keyboard.down('Alt')
   await page.mouse.down()
-  await tick(page, 10)
+  const atStart = await tick(page, 10)
+  const remaining = (s) =>
+    s.service.targets.filter((t) => t[0] === 'screw' && t[4] === (tight ? 'Tighten' : 'Loosen')).length
   for (let n = 0; n < count; n++) {
     await page.mouse.wheel(0, tight ? 100 : -100)
-    await tick(page, 12)
+    // Release on the first seated indication, including after a partial save.
+    const current = await tick(page, 12)
+    if (remaining(current) < remaining(atStart)) break
   }
   await page.mouse.up()
   if (catching) await page.keyboard.up('Alt')

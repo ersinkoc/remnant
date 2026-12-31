@@ -13,13 +13,29 @@ Remnant is a single-player WebGL 2 simulation built with Three.js r188, Rapier a
 Walk to the front of **Wreck 12** with WASD. Press **E** for the robot's optical feed. Keep walking in this view, right-drag to look around and move the mouse to aim a hand. Get close enough to reach the hardware. Use **M** to mark another destination.
 
 1. Click the orange power driver next to the wreck. Hold **Left Alt** to place your free hand below the screw. Hold left click on the screw and roll the wheel up until it comes out. You can also pull the mouse left. Press **Z** to pocket each caught screw. If you miss, press **H** to look down and click the loose screw. **Q** attracts nearby screws.
-2. Remove all the fasteners on a plate and click the plate to grip it. **F** discards armor or puts down a module. To fit armor, click the cyan mounting bracket on your chassis. Press **Z** to take one screw from your pocket. Click a cyan bore to align the tip and start the thread. Hold left click on that screw and scroll down or push right to tighten it. Repeat for each empty bore. The plate only locks in after every fastener is tight.
+2. Remove all the fasteners on a plate and click the plate to grip it. **F** discards armor or puts down a module. To fit armor, click the cyan mounting bracket on your chassis. Press **Z** to take one screw from your pocket. Aim at the center of a cyan bore. Click when the display reads **Aligned**. A click near the edge starts the screw at an angle. Hold left click on that screw and scroll down or push right to tighten it. Repeat for each empty bore. The plate only locks in after every fastener is tight.
 3. Remove the guard and both shoulder plates in any order. Unscrew the power cell, grip it and fit it to your own chassis for 39% lower consumption.
 4. Walk through the gate to **Wreck 13**. Extract the alternator and carry it to the substation. Use **H** to look down and click a module you put down. At the substation, set down the alternator to free your other hand. Catch and store both panel screws. Click to open the cover, pick up the alternator again, then seat and secure it. Click the cover to lower it, insert both screws and tighten them. The restored station doubles charging speed.
 
 Completed work, individual screw positions, the driver, held parts and unfinished installations survive a reload. Spend credits at station parts shops. Crate delivery remains a separate job. Press **G** for automatic delivery or **F** to pick up and put down the crate yourself.
 
 **Q** marks the nearest memory shard for 12 seconds. Walk over it to read the record and restore up to 12 Wh. The main battery starts full, holds its charge at rest with empty hands and allows slower reserve travel at zero. Use **M** to select a site, **R** to recharge and **X** to walk outside. **V** follows a worker. Open **N** to explore the atlas once the crew has founded a settlement. Press **J** to see what happened while you were away.
+
+## Damaged fasteners
+
+Watch the optical feed while tightening. Release the mouse at **Seated**. If the driver reports **Cross-threaded**, hold Left Alt and reverse with the wheel immediately. Catch the screw and try again from the center. Forcing it damages the threads. Additional tightening after seating can strip the thread. Holding Shift while continuing to tighten applies high torque and can snap the head.
+
+Use the number row with the driver equipped. Hold left click on the damaged fastener while turning the wheel.
+
+| Key | Attachment | Action |
+| --- | --- | --- |
+| 1 | Driver | Normal fastening and reversing |
+| 2 | Pilot drill | Scroll down on a broken shank until drilling is complete |
+| 3 | Reverse extractor | Scroll up to pull out a stripped screw or a drilled shank |
+| 4 | Thread tap | Scroll down on the damaged empty bore to restore its threads |
+| 5 | Replacement | Exchange one extracted fastener for a fresh screw in the free gripper and switch back to the driver |
+
+A stripped screw can be extracted directly. A snapped one requires a pilot hole. A damaged bore rejects screws until you finish tapping it. Repair progress survives reloads.
 
 ## Run locally
 

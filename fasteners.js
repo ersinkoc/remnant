@@ -1,51 +1,8 @@
-import { CatmullRomCurve3, TubeGeometry, Quaternion, RingGeometry } from 'three'
-import { V, group, cyl, box, mesh, steel } from './parts.js'
-
-// SI units. The screw is a single-start right-hand 60 degree V thread.
-// Axial advance is constrained to pitch * angle / (2 pi). The final
-// fraction of a turn compresses the joint under the head.
+import { Quaternion, RingGeometry } from 'three'
+import { V, group, cyl, box, mesh, steel, mat } from './parts.js'
+import { pitch, travel, fullAngle, threadMesh, initialize } from './thread-contact.js'
+export { pitch, travel, fullAngle, driveThread } from './thread-contact.js'
 const tau = 2 * Math.PI
-export const pitch = 0.0045,
-  travel = 0.036,
-  fullAngle = (tau * travel) / pitch
-const radius = 0.0105,
-  lead = pitch / (tau * radius)
-export function threadLoad(angle, direction, stationary = false, friction = 0.155) {
-  const penetration = (angle * pitch) / tau
-  const preload = 2.8e6 * Math.max(0, penetration - (travel - 0.00078))
-  const mu = friction * (stationary ? 1.18 : 1)
-  const flank = mu / Math.cos(Math.PI / 6)
-  const slope = (flank + direction * lead) / (1 - direction * flank * lead)
-  const torque = (preload + 58) * radius * slope + preload * 0.017 * mu
-  return { preload, torque }
-}
-
-// Reflected inertia and linear torque-speed characteristic of the geared
-// driver. Static breakaway and moving friction are evaluated separately.
-export function driveThread(thread, dt, command, friction = 0.155) {
-  const n = Math.max(1, Math.ceil(dt * 1200))
-  const h = dt / n
-  for (let i = 0; i < n; i++) {
-    const w = thread.omega
-    const motor = command * 14 - 0.14 * w
-    const direction = Math.sign(w || motor)
-    const { torque, preload } = threadLoad(thread.angle, direction, !w, friction)
-    thread.preload = preload
-    thread.torque = torque
-    if (!w && Math.abs(motor) <= torque) continue
-    let next = w + ((motor - direction * torque) * h) / 0.0028
-    if (w * next < 0) next = 0
-    thread.angle += (w + next) * 0.5 * h
-    thread.omega = next
-    if (thread.angle <= 0 || thread.angle >= fullAngle) {
-      thread.angle = Math.max(0, Math.min(fullAngle, thread.angle))
-      thread.preload = threadLoad(thread.angle, direction).preload
-      return thread.angle === 0 ? -1 : 1
-    }
-  }
-  return 0
-}
-
 const axis = V(0, 0, 1)
 const shaftRotation = new Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI / 2)
 const toVec = (v) => [v.x, v.y, v.z]
@@ -55,59 +12,137 @@ export function fasteners({ world, R, scene, amber, dark, loose, fx }) {
     bag = [],
     free = new Set()
   let held = null
-  const helix = new TubeGeometry(
-    new CatmullRomCurve3(
-      Array.from({ length: 129 }, (_, i) => {
-        const a = (fullAngle * i) / 128
-        return V(radius * Math.cos(a), radius * Math.sin(a), -0.049 + (pitch * a) / tau)
-      }),
-    ),
-    128,
-    0.0015,
-    5,
-    false,
-  )
+  const damaged = mat(0xb64920, 0.76, 0.42, { emissive: 0x491400 })
+  const liner = threadMesh(true)
   const template = group(scene)
-  cyl(template, steel, 0, 0, -0.0305, 0.0097, 0.041, 'z', 16)
-  mesh(template, helix, steel)
-  cyl(template, amber, 0, 0, 0, 0.026, 0.023, 'z', 6).name = 'hex'
-  cyl(template, dark, 0, 0, 0.012, 0.014, 0.003, 'z', 6)
-  box(template, steel, 0, 0, 0.014, 0.021, 0.004, 0.003)
+  const shaft = group(template)
+  shaft.name = 'shaft'
+  cyl(shaft, steel, 0, 0, -0.0305, 0.0092, 0.041, 'z', 24)
+  mesh(shaft, threadMesh(), steel).name = 'thread'
+  const cap = group(template)
+  cap.name = 'cap'
+  cyl(cap, amber, 0, 0, 0, 0.026, 0.023, 'z', 6).name = 'hex'
+  cyl(cap, dark, 0, 0, 0.012, 0.014, 0.003, 'z', 6)
+  box(cap, steel, 0, 0, 0.014, 0.021, 0.004, 0.003)
   template.removeFromParent()
-  const rim = new RingGeometry(0.013, 0.029, 20)
+  const rim = new RingGeometry(0.012, 0.029, 24)
+  const debris = [],
+    scrapped = []
+  let replaced = 0
+  function newBolt() {
+    const object = template.clone()
+    const bolt = { id: pool.length, object, head: object.getObjectByName('hex') }
+    pool.push(bolt)
+    return bolt
+  }
   function sync(h) {
     const object = h.bolt.object
-    object.position.set(0, 0, 0.015 + travel - (h.angle * pitch) / tau)
-    object.rotation.set(0, 0, -h.angle)
+    const tilt = h.tilt || 0
+    object.position.set(0.051 * Math.sin(tilt), 0, 0.051 * Math.cos(tilt) - h.advance)
+    object.rotation.set(0, tilt, -h.angle, 'YXZ')
     h.rim.visible = false
-    h.bolt.head.material = h.angle === fullAngle ? amber : steel
+    const broken = h.failure === 'broken'
+    object.getObjectByName('cap').visible = !broken
+    object.getObjectByName('thread').visible = h.failure !== 'stripped'
+    h.pilotMark.visible = broken
+    h.pilotMark.scale.setScalar(0.25 + 0.75 * h.pilot)
+    h.pilotMark.position
+      .copy(object.position)
+      .addScaledVector(axis.clone().applyQuaternion(object.quaternion), -0.009)
+    h.bolt.head.material = h.failure ? damaged : h.angle === fullAngle ? amber : steel
   }
-  function insert(h, bolt, angle) {
+  function insert(h, bolt, angle, tilt = 0) {
     h.bolt = bolt
-    h.angle = angle
-    h.omega = 0
-    h.torque = 0
-    h.preload = threadLoad(angle, 1).preload
+    initialize(h, angle, tilt)
     h.seat.add(bolt.object)
     bolt.object.visible = true
     sync(h)
   }
   function hole(part, xyz) {
     const seat = group(part, ...xyz)
-    cyl(seat, dark, 0, 0, 0, 0.032, 0.011, 'z', 18)
-    const ring = mesh(seat, rim, loose, 0, 0, 0.006)
-    const object = template.clone()
-    const bolt = { id: pool.length, object, head: object.getObjectByName('hex') }
-    pool.push(bolt)
-    const h = { seat, rim: ring }
+    const ring = mesh(seat, rim, loose, 0, 0, 0.002)
+    const bore = mesh(seat, liner, steel)
+    const pilotMark = cyl(seat, dark, 0, 0, 0, 0.006, 0.002, 'z', 12)
+    const bolt = newBolt()
+    const h = { seat, rim: ring, bore, pilotMark, repair: 0 }
     holes.push(h)
     insert(h, bolt, fullAngle)
     return h
   }
   function clear(h) {
     h.rim.visible = true
-    h.angle = h.omega = h.preload = h.torque = 0
+    h.pilotMark.visible = false
+    initialize(h, 0)
     h.bolt = null
+  }
+  // Broken heads and spent shanks stay in the district as inert debris.
+  function fragment(kind, object, state) {
+    const mesh = object.clone()
+    scene.add(mesh)
+    mesh.position.fromArray(state.p)
+    mesh.quaternion.fromArray(state.q)
+    const p = mesh.position
+    const body = world.createRigidBody(
+      R.RigidBodyDesc.dynamic()
+        .setTranslation(p.x, p.y, p.z)
+        .setRotation(mesh.quaternion)
+        .setLinvel(...state.v)
+        .setAngvel(V(...state.w))
+        .setCcdEnabled(true)
+        .setAngularDamping(1.3),
+    )
+    const head = kind === 'cap'
+    world.createCollider(
+      R.ColliderDesc.cylinder(head ? 0.012 : 0.02, head ? 0.024 : 0.011)
+        .setRotation(shaftRotation)
+        .setTranslation(0, 0, head ? 0 : -0.03)
+        .setMass(head ? 0.218 : 0.118)
+        .setCollisionGroups(0x0004fffd),
+      body,
+    )
+    debris.push({ kind, mesh, body })
+  }
+  function detach(h, kind) {
+    const o = h.bolt.object
+    const q = o.getWorldQuaternion(new Quaternion()),
+      dir = axis.clone().applyQuaternion(q)
+    fragment(kind, o.getObjectByName(kind), {
+      p: o.getWorldPosition(V()).addScaledVector(dir, 0.02).toArray(),
+      q: q.toArray(),
+      v: dir.multiplyScalar(0.55).toArray(),
+      w: [5, 9, 16],
+    })
+  }
+  function damage(h) {
+    if (h.failure === 'broken') detach(h, 'cap')
+    sync(h)
+  }
+  function extract(h) {
+    const broken = h.failure === 'broken'
+    if (!broken) detach(h, 'cap')
+    detach(h, 'shaft')
+    scrapped.push(h.bolt.id)
+    h.bolt.object.removeFromParent()
+    clear(h)
+    h.repair = broken ? 0 : 1
+    h.rim.material = h.repair ? damaged : loose
+    h.bore.material = h.repair ? damaged : steel
+    h.bore.visible = !h.repair
+  }
+  function tap(h, amount) {
+    h.repair = Math.max(0, h.repair - amount)
+    if (!h.repair) {
+      h.rim.material = loose
+      h.bore.material = steel
+      h.bore.visible = true
+    }
+  }
+  function spare() {
+    if (held || replaced >= scrapped.length) return false
+    const bolt = newBolt()
+    scene.add(bolt.object)
+    replaced++
+    return take(bolt)
   }
   function scatter(bolt, v, w) {
     scene.attach(bolt.object)
@@ -177,28 +212,38 @@ export function fasteners({ world, R, scene, amber, dark, loose, fx }) {
     scatter(held, [0, 0, 0], [0, 0, 0])
     held = null
   }
-  function place(h) {
-    if (!held || h.bolt) return false
-    insert(h, held, 0.25 * tau)
+  function place(h, tilt = 0) {
+    if (!held || h.bolt || h.repair) return false
+    insert(h, held, 0.25 * tau, tilt)
     held = null
     return true
   }
-  function aligned(h) {
+  function aligned(h, tilt = 0) {
     if (!held) return false
     const tip = held.object.localToWorld(V(0, 0, -0.051))
     return (
       tip.distanceTo(h.seat.getWorldPosition(V())) < 0.004 &&
-      held.object.quaternion.angleTo(h.seat.getWorldQuaternion(new Quaternion())) < 0.09
+      held.object.quaternion.angleTo(
+        h.seat
+          .getWorldQuaternion(new Quaternion())
+          .multiply(new Quaternion().setFromAxisAngle(V(0, 1, 0), tilt)),
+      ) < 0.09
     )
   }
-  function update(palm, dt, target) {
+  function update(palm, dt, target, tilt = 0) {
+    for (const d of debris) {
+      d.mesh.position.copy(d.body.translation())
+      d.mesh.quaternion.copy(d.body.rotation())
+    }
     if (held) {
       const grasp = palm.localToWorld(V(0, -0.175, 0))
       const q = palm.getWorldQuaternion(new Quaternion()).multiply(shaftRotation)
       const bore = target?.seat.getWorldPosition(V())
       // The magnetic jaws guide the tip only inside the wrist envelope.
       if (bore && bore.distanceTo(palm.getWorldPosition(V())) < 0.37) {
-        const normal = target.seat.getWorldQuaternion(new Quaternion())
+        const normal = target.seat
+          .getWorldQuaternion(new Quaternion())
+          .multiply(new Quaternion().setFromAxisAngle(V(0, 1, 0), tilt))
         const entry = bore.addScaledVector(axis.clone().applyQuaternion(normal), 0.051)
         held.object.position.lerp(entry, 1 - Math.exp(-32 * dt))
         held.object.quaternion.rotateTowards(normal, dt * 16)
@@ -229,7 +274,19 @@ export function fasteners({ world, R, scene, amber, dark, loose, fx }) {
   }
   function save() {
     return {
-      holes: holes.map((h) => (h.bolt ? [h.bolt.id, h.angle] : null)),
+      holes: holes.map((h) =>
+        h.bolt ? [h.bolt.id, h.angle, h.advance, h.tilt, h.failure, h.damage, h.pilot] : null,
+      ),
+      repairs: holes.map((h) => h.repair),
+      scrapped: [...scrapped],
+      replaced,
+      fragments: debris.map(({ kind, body }) => ({
+        kind,
+        p: toVec(body.translation()),
+        q: new Quaternion().copy(body.rotation()).toArray(),
+        v: toVec(body.linvel()),
+        w: toVec(body.angvel()),
+      })),
       bag: bag.map((b) => b.id),
       held: held?.id,
       free: Array.from(free, ({ id, body }) => ({
@@ -242,6 +299,10 @@ export function fasteners({ world, R, scene, amber, dark, loose, fx }) {
     }
   }
   function restore(data, oldDepths) {
+    replaced = data?.replaced || 0
+    for (let i = 0; i < replaced; i++) newBolt()
+    scrapped.push(...(data?.scrapped || []))
+    for (const d of data?.fragments || []) fragment(d.kind, template.getObjectByName(d.kind), d)
     for (const bolt of pool) {
       scene.add(bolt.object)
       bolt.object.visible = false
@@ -257,7 +318,20 @@ export function fasteners({ world, R, scene, amber, dark, loose, fx }) {
       return
     }
     data.holes.forEach((entry, i) => {
-      if (entry) insert(holes[i], pool[entry[0]], entry[1])
+      const h = holes[i]
+      h.repair = data.repairs?.[i] || 0
+      if (h.repair) {
+        h.rim.material = h.bore.material = damaged
+        h.bore.visible = false
+      }
+      if (entry) {
+        const [id, angle, advance, tilt, failure, damage, pilot] = entry
+        insert(h, pool[id], angle, tilt)
+        if (advance != null) {
+          Object.assign(h, { advance, failure, damage, pilot })
+          sync(h)
+        }
+      }
     })
     for (const id of data.bag) bag.push(pool[id])
     if (data.held != null) take(pool[data.held])
@@ -270,6 +344,13 @@ export function fasteners({ world, R, scene, amber, dark, loose, fx }) {
   }
   return {
     hole,
+    damage,
+    extract,
+    tap,
+    spare,
+    get spares() {
+      return scrapped.length - replaced
+    },
     sync,
     eject,
     place,
@@ -291,6 +372,9 @@ export function fasteners({ world, R, scene, amber, dark, loose, fx }) {
     status() {
       return {
         pocket: bag.length,
+        scrapped: scrapped.length,
+        replacements: replaced,
+        fragments: debris.length,
         held: held?.id,
         loose: Array.from(free, (b) => ({
           id: b.id,
