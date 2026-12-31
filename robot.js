@@ -1,3 +1,4 @@
+import { stressRobot } from './structure.js'
 import { loseBalance, fallingPose } from './recovery-physics.js'
 import { articulate, dynamics, servo, sole, stabilize } from './locomotion.js'
 import { fitPrototype } from './evolved-part.js'
@@ -569,6 +570,7 @@ export function pose(bot, t, phase = 0, walk = 0, bend = 0, reach = null, grip =
   if (bot.fall) {
     bot.contact = 0
     recoveryHands(bot, fallingPose(bot, dt))
+    stressRobot(bot, 0, 0)
     return
   }
   if (bot.recoveryMeshes) {
@@ -576,6 +578,7 @@ export function pose(bot, t, phase = 0, walk = 0, bend = 0, reach = null, grip =
     for (const o of bot.recoveryMeshes.digits) o.visible = false
   }
   bot.contact = 0
+  const shock = bot.balanceImpulse?.length() || 0
   const { body, head, limbs } = bot,
     idle = Math.sin(t * 1.3),
     shift = bot.motor ? 0 : gait(bot, dt, walk)
@@ -694,6 +697,7 @@ export function pose(bot, t, phase = 0, walk = 0, bend = 0, reach = null, grip =
       servo(physics, aux.wrist, 'x', aux.wrist.rotation.x, 0.023, 36, 9)
       for (const jaw of aux.jaws) servo(physics, jaw, 'x', jaw.position.x, 0.09, 420, 18, 'position')
     }
+  stressRobot(bot, walk, grip, shock)
   if (physics?.falling) loseBalance(bot, physics)
 }
 

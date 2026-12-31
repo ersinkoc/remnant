@@ -565,6 +565,15 @@ export function fallingPose(bot, elapsed) {
   bot.fall.time += Math.min(elapsed, 0.12)
   while (s.n * dt < bot.fall.time) {
     step(s, m, s.n * dt)
+    const loads = (bot.contactLoads ??= {})
+    for (const link of s.list) {
+      s.world.contactPair(link.collider, s.floor, (manifold) => {
+        let impulse = 0
+        for (let i = 0; i < manifold.numContacts(); i++) impulse += manifold.contactImpulse(i)
+        const key = link.key.replace(/^digit(-?1):.*/, 'digits$1')
+        loads[key] = Math.max(loads[key] || 0, impulse / 0.023)
+      })
+    }
     s.n++
   }
   const joints = {}

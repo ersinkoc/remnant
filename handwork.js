@@ -187,6 +187,9 @@ export function handwork({
   function mount(object, index) {
     const [parent, offset] = hardpoints[index]
     parent.add(object)
+    bot.plates ??= []
+    bot.plates[index] = object
+    bot.plateRevision = (bot.plateRevision || 0) + 1
     object.visible = true
     object.position.copy(offset)
     object.rotation.set(index === 3 ? -0.5 : 0, 0, index === 1 ? -0.234 : index === 2 ? 0.234 : 0)

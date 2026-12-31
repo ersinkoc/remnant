@@ -21,6 +21,14 @@ Completed work, individual screw positions, the driver, held parts and unfinishe
 
 **Q** marks the nearest memory shard for 12 seconds. Walk over it to read the record and restore up to 12 Wh. The main battery starts full, holds its charge at rest with empty hands and allows slower reserve travel at zero. Use **M** to select a site, **R** to recharge and **X** to walk outside. **V** follows a worker. Open **N** to explore the atlas once the crew has founded a settlement. Press **J** to see what happened while you were away.
 
+## Frame damage and arc welding
+
+Free both hands and press **6** in the yard. The external camera focuses on the damaged section. Hold **left mouse** and move slowly along the orange seam until every segment turns silver. The arc draws battery power. Press **Tab** to inspect another damaged part or **6** to stow the torch. A partial bead survives a reload. Repair broken grippers before lifting another crate.
+
+The active rig tracks bending, permanent set, fatigue and crack depth per structural assembly. Foot reactions, payload, rope tension and collision impulses load effective rectangular sections. Stress reversals accumulate fatigue. Once a crack starts, growth above threshold uses a game-calibrated power law inspired by the [AFGROW fatigue crack growth handbook](https://www.afgrow.net/applications/dtdhandbook/pdfs/sec5_1_0.pdf#page=8). A fracture splits the render mesh and derates movement. Joint pivots and collision shapes remain intact so you can still reach a charger. Finger sets and attached details share the state of their assembly. The model omits volumetric finite elements, heat diffusion and weld metallurgy. The offline economy preserves the yard crew's saved wear without simulating individual impacts.
+
+Run `node metal-test.mjs` for cyclic loading and mesh separation. Run `node metal-view-test.mjs` to crash, reload a partial weld and repair the full rig with mouse input.
+
 ## Damaged fasteners
 
 Watch the optical feed while tightening. Release the mouse at **Seated**. If the driver reports **Cross-threaded**, hold Left Alt and reverse with the wheel immediately. Catch the screw and try again from the center. Forcing it damages the threads. Additional tightening after seating can strip the thread. Holding Shift while continuing to tighten applies high torque and can snap the head.

@@ -1,3 +1,4 @@
+import { fieldWelder } from './welding.js'
 import { handwork } from './handwork.js'
 import { fieldLine, tree, makeTargets } from './world-line.js'
 import { localWeather } from './weather.js'
@@ -215,6 +216,7 @@ export async function game(scene, bot, field, actual, controls) {
     pin = null,
     scanTime = 0,
     placed = null
+  const welder = fieldWelder(bot, scene, actual, canvas, controls, fx, power)
   const armor = [null, null, null]
   const work = handwork({
     bot,
@@ -295,6 +297,7 @@ export async function game(scene, bot, field, actual, controls) {
     saveWork()
   }
   function inspect() {
+    if (welder.active) welder.toggle(false)
     if (mode || holding || bot.fall || tether.active || fleet.watching || tour.watching) return
     document.exitPointerLock?.()
     if (view === 2) {
@@ -362,9 +365,9 @@ export async function game(scene, bot, field, actual, controls) {
   function updateGuide(site) {
     const hidden =
       rail.active || regions.active || tour.watching || fleet.watching || tether.active || !!bot.fall
-    ui.guide.hidden = hidden || work.active
+    ui.guide.hidden = hidden || work.active || welder.active
     ui.waypoint.hidden = true
-    if (hidden || work.active) return
+    if (hidden || work.active || welder.active) return
     const low = !work.pending && !work.load && !placed && energy < 10 && !holding && !mode && scanTime <= 0
     const shard =
       scanTime > 0 && !work.load && !placed && !mode && !holding && !low
@@ -646,6 +649,12 @@ export async function game(scene, bot, field, actual, controls) {
       if (a === 'carry') return setDown()
       return say('Set down the part with F first')
     }
+    if (
+      !holding &&
+      (a === 'carry' || a === 'deliver') &&
+      Object.entries(bot.metal || {}).some(([k, p]) => /^(arm|fore|hand|digits)-?1$/.test(k) && p.broken)
+    )
+      return say('Gripper load path fractured  /  Press 6 to weld')
     if (placed && (a === 'carry' || a === 'deliver')) return say('Retrieve the marked module first')
     if (tether.active) tether.toggle(false)
     if (pos.y > 0.01) return say('Land before interacting · Ctrl')
@@ -726,6 +735,7 @@ export async function game(scene, bot, field, actual, controls) {
     tour.choose(index)
   }
   function cycle() {
+    if (welder.active) welder.toggle(false)
     fleet.leave()
     view = (view + 1) % 3
     autoCam = false
@@ -755,6 +765,34 @@ export async function game(scene, bot, field, actual, controls) {
   }
   document.addEventListener('keydown', (e) => {
     if (!unlocked() || e.repeat || bot.fall) return
+    if (e.code === 'Digit6') {
+      if (
+        mode ||
+        holding ||
+        work.load ||
+        work.pending ||
+        work.screw ||
+        tether.active ||
+        fleet.watching ||
+        tour.watching
+      )
+        return say('Free your hands and return to your unit')
+      if (view) {
+        view = 2
+        cycle()
+      }
+      work.close()
+      transition = 0
+      cam = 1
+      welder.toggle(!welder.active)
+      return
+    }
+    if (welder.active && e.code === 'Tab') {
+      e.preventDefault()
+      welder.next()
+      return
+    }
+    if (welder.active && ['Escape', 'KeyC', 'KeyE', 'KeyL'].includes(e.code)) welder.toggle(false)
     if (work.active && e.code === 'KeyZ') {
       e.preventDefault()
       work.pocket()
@@ -902,6 +940,8 @@ export async function game(scene, bot, field, actual, controls) {
         focus.addScaledVector(V(0, 0, 1).applyQuaternion(root.quaternion), mode === 'charge' ? -0.56 : 0.38)
         focus.y = stage === 'power' ? 1.36 : 1.04
       }
+      const seam = welder.focus()
+      if (seam) focus.copy(seam)
       let change = focus.sub(controls.target).multiplyScalar(1 - Math.exp(-dt * 9))
       controls.target.add(change)
       camera.position.add(change)
@@ -1018,6 +1058,7 @@ export async function game(scene, bot, field, actual, controls) {
       if (desired.lengthSq()) pedestrianGoal = pos.clone().addScaledVector(desired, 2.4)
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight')
       const speed =
+        (bot.structuralPace ?? 1) *
         fleet.frontier.exchange.pace *
         (energy > 0 ? 1 : 0.55) *
         (holding
@@ -1097,6 +1138,8 @@ export async function game(scene, bot, field, actual, controls) {
     wash.weather = nearby ? localWeather(nearby, fleet.frontier.age) : null
     if (!rail.active) rail.yard()
     if (rail.active) {
+      welder.toggle(false)
+      welder.update(dt, false, energy)
       work.close()
       if (tether.active) tether.toggle(false)
       field.update(t, wash.weather)
@@ -1288,6 +1331,7 @@ export async function game(scene, bot, field, actual, controls) {
       2 * fitted.arms +
       2.5 * fitted.battery +
       1.5 * fitted.drive
+    bot.lineForce = tether.held ? tether.state().load : 0
     const down = !!bot.fall
     pose(bot, t, phase, walk, bend, target, grip, dt)
     if (!down && bot.fall) {
@@ -1334,7 +1378,7 @@ export async function game(scene, bot, field, actual, controls) {
       u,
       out: pos.z < -8,
       rain: (wash.weather ? wash.weather.rain > 1 : t % 85 > 52) && pos.z < -8,
-      cut: work.dragging,
+      cut: work.dragging || welder.arc,
       spin: turnRate,
       dt,
     })
@@ -1380,6 +1424,20 @@ export async function game(scene, bot, field, actual, controls) {
     bot.head.visible = view !== 2 || fleet.watching
     fleet.observe(actual)
     fleet.tourFrame(actual, dt)
+    welder.update(
+      dt,
+      unlocked() &&
+        !view &&
+        !bot.fall &&
+        !fleet.watching &&
+        !tour.watching &&
+        !holding &&
+        !mode &&
+        !work.load &&
+        !work.pending &&
+        !tether.active,
+      energy,
+    )
     regions.update(dt)
   }
 
@@ -1398,6 +1456,7 @@ export async function game(scene, bot, field, actual, controls) {
     energy,
     deliveryPay,
     armor: [...armor],
+    metal: bot.metal,
     fasteners: work.save(),
     handPart: work.load
       ? [work.load.source.id, work.load.index]
@@ -1525,6 +1584,7 @@ export async function game(scene, bot, field, actual, controls) {
         }
       }
     }
+    bot.metal = data.metal || {}
     work.restore(data.fasteners)
     nextStored()
     fleet.restore(data.fleet)
@@ -1543,6 +1603,7 @@ export async function game(scene, bot, field, actual, controls) {
         ? actual.getWorldDirection(V()).multiplyScalar(5).add(actual.position)
         : pos
   update.state = () => ({
+    structure: welder.state(),
     journey: rail.save(),
     fleet: fleet.snapshot(),
     atlas: regions.state(),

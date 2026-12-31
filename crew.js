@@ -1,3 +1,4 @@
+import { cleanReplica } from './structure.js'
 import { attachMobility } from './mobility.js'
 import { dailyHaul } from './world-line.js'
 import { hull } from './anatomy.js'
@@ -92,6 +93,7 @@ function makeWorker(scene, source, id, index, x, z) {
     src.children.forEach((v, j) => pair(v, o.children[j]))
   }
   pair(source.root, root)
+  cleanReplica(source, map)
   root.position.set(x, 0, z)
   root.rotation.y = index === 0 ? 0 : pi
   scene.add(root)
@@ -627,6 +629,7 @@ export function crew(scene, source, solids, R, world, fx) {
     const stride = Math.min(
       length,
       dt *
+        (u.bot.structuralPace ?? 1) *
         u.profile.pace *
         (1 - (u.lineDrag || 0)) *
         (1 - (u.flow?.slow || 0)) *
@@ -1248,6 +1251,7 @@ export function crew(scene, source, solids, R, world, fx) {
       stats: { ...stats },
       history: history.slice(),
       units: units.map((u) => ({
+        metal: u.bot.metal,
         rack: u.rack,
         pack: u.pack,
         aim: u.aim,
@@ -1343,6 +1347,7 @@ export function crew(scene, source, solids, R, world, fx) {
     data.units.forEach((v, index) => {
       const u = units[index],
         b = u.bot
+      b.metal = v.metal || {}
       for (const key of [
         'power',
         'health',

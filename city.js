@@ -1,3 +1,4 @@
+import { cleanReplica } from './structure.js'
 import { bodiesNear, tangle, updateTrip } from './snag.js'
 import { guideTow } from './recovery-physics.js'
 import { fieldLine, tree, sledModel, slide, dailyHaul, makeTargets } from './world-line.js'
@@ -60,6 +61,7 @@ function duplicate(source, scene, id, accent) {
     a.children.forEach((v, j) => pair(v, b.children[j]))
   }
   pair(source.root, root)
+  cleanReplica(source, map)
   scene.add(root)
   const limbs = source.limbs.map((l) =>
     Object.fromEntries(
